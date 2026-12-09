@@ -559,7 +559,24 @@ class ClinicalInterpreter:
             "top_lobe": top_lobe,
             "top_voxels": int(top_lobe_voxels),
             "peak_zai": peak_zai,
+            "region_ranking": self._region_ranking(),
         }
+
+    def _region_ranking(self) -> dict:
+        """Calibrated region ranking (2026-12-02), label-free, both sides: the three regions whose hypoperfused share is highest
+        relative to the controls (control percentile; thalamus excluded), and the same with hippocampal / amygdalar atrophy beyond
+        the controls first where native volumes exist. Read from scripts/audit/perfusion_z_lateralization.py --regions output;
+        empty when that has not been run. Region names replace the largest-cluster region for localization (METHODS_AUDIT s. 18)."""
+        f = BASE_DIR / "ez_analysis_mdt/perfz" / DATASET_CFG.name / "region_ranking_report.csv"
+        if not f.exists():
+            return {}
+        d = pd.read_csv(f)
+        d = d[d["id"] == self.patient_id]
+        out = {}
+        for (m, sd), g in d.groupby(["method", "side"]):
+            out.setdefault(m, {})[sd] = [f"{r.region} ({r.evidence}, control percentile {r.control_percentile:.0f})"
+                                         for r in g.sort_values("rank").itertuples()]
+        return out
 
     # -- rendering -------------------------------------------------------
 
@@ -707,6 +724,20 @@ class ClinicalInterpreter:
         lines.append("-" * W)
 
         # Reminder — accessible language, same evidence-modality citation.
+        rr = report.get("region_ranking") or {}
+        if rr:
+            lines.append(" WHERE (calibrated region ranking, each side; the label is")
+            lines.append(" not used). Regions ranked by hypoperfusion relative to the")
+            lines.append(" healthy controls; the thalamus is excluded (remote effect).")
+            for m, title in (("hypo_pct_atrophy", "perfusion, atrophy first"), ("hypo_pct", "perfusion")):
+                if m in rr:
+                    for sd in ("L", "R"):
+                        if sd in rr[m]:
+                            lines.append(f"   {title}, {sd}: " + "; ".join(rr[m][sd][:3]))
+                    break
+            lines.append("   (localization was correct in the first three in about")
+            lines.append("    half of the external patients; not for tumours)")
+            lines.append("-" * W)
         lines.append(" REMINDER: ASL perfusion is one piece of evidence. The")
         lines.append(" final surgical decision should integrate EEG (where")
         lines.append(" seizures originate electrically), MRI (any structural")

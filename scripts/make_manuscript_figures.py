@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -295,6 +296,26 @@ def fig3_cases(cases):
     case_montage(cases, "fig3_representative_cases")
 
 
+def figS2_chalfont_cases(n_concordant=4):
+    """Fig. S2: external cohort, patients called by the regional temporal statistic at the calibrated 5 % control FP
+    threshold: the n_concordant strongest concordant calls (largest |z̄_temporal|) and every discordant call. Row labels:
+    pathology, clinical lobe and side, z̄_temporal and the voxel-wise rule's call. Data: misdetected/chalfont/cases.csv
+    (93 unilateral; regional_z_stat, regional_z_cal), maps from external_chalfont/results_zscore/asymmetry/patients."""
+    c = pd.read_csv(BASE / "ez_analysis_mdt/misdetected/chalfont/cases.csv")
+    c = c[c.ref.isin(["L", "R"]) & c.regional_z_cal.isin(["L", "R"])].copy()
+    c["ok"] = c.regional_z_cal == c.ref; c["absz"] = c.regional_z_stat.abs()
+    c = c.sort_values(["ok", "absz"], ascending=[False, False])
+    rows = pd.concat([c[c.ok].head(n_concordant), c[~c.ok]])
+    def path(d):
+        d = re.sub(r" \[histology\]| \(suspected\)", "", str(d))
+        return {"MRI-negative": "MRI-neg.", "gliosis/ischaemic damage": "gliosis"}.get(d, d)
+    cases = [(r.id, f"{r.id}: {path(r.diagnosis)}, {r.ref_lobe} {r.ref}\n$\\bar{{z}}_{{temp}}$ {r.regional_z_stat:+.1f}; call {r.rule_strength}")
+             for r in rows.itertuples()]
+    wrong = ", ".join(rows[~rows.ok].id)
+    case_montage(cases, "figS2_chalfont_cases", root=BASE / "external_chalfont/results_zscore/asymmetry/patients",
+                 title=f"External cohort: calibrated regional calls, the {n_concordant} strongest concordant and the discordant ({wrong})")
+
+
 # --------------------------------------------------------------------------
 def fig4_enhanced():
     """Fig. 4: calibrated regional normative statistic (mean z of LI over the temporal
@@ -437,12 +458,20 @@ def fig5_external_cohort():
          "call threshold = 95th percentile of leave-one-out controls (5 % FP)",
          "multi-metric comparison: call rate, PPV, sensitivity L/R, AUC, LR$^+$, strata"], GREEN, GREEN_H)
 
-    # ---- row 5: outputs ----------------------------------------------------------------
+    # ---- row 5: outputs (read from the Chalfont outputs; in-house values from symreg/PIPELINE_B_FACTS.md) ----
+    mm = pd.read_csv(BASE / "ez_analysis_mdt/v2/chalfont/multimetric_comparison.csv").set_index("method")
+    cal = json.loads((BASE / "external_chalfont/results_zscore/calibration/calibration_summary.json").read_text())
+    rule, strong = mm.loc["voxel rule, clinical tier (any call)"], mm.loc["voxel rule, strong calls only"]
+    reg, regc = mm.loc["regional temporal z, sign (always calls)"], mm.loc["regional temporal z, calibrated call (5% FP)"]
+    n = int(rule["n"])
     line(24, 22.5, 24, 18.5); line(76, 22.5, 76, 18.5); line(24, 18.5, 76, 18.5); arrow(50, 18.5, 50, 15.5)
     box(6, 2, 88, 13.5, "Results used in this article",
-        ["primary rule 58 of 93 (balanced accuracy 0.63; strong calls 16 of 20);  regional temporal statistic 61 of 93 (0.65, AUC 0.69),",
-         "calibrated calls 12 of 13;  calibration: 6.1 % of gray matter beyond |$z_{\\mathrm{AI}}$| \u2265 1.96 in controls, 9.6 % in patients",
-         "(in-house: 6.9 % / 12.9 %);  an antisymmetric multivariate classifier gave no further gain"], GREY, GREY_H)
+        [f"primary rule {int(rule['correct_calls'])} of {n} (balanced accuracy {rule['balanced_acc']:.2f}; strong calls "
+         f"{int(strong['correct_calls'])} of {int(strong['n_calls'])});  regional temporal statistic {int(reg['correct_calls'])} of {n} "
+         f"({reg['balanced_acc']:.2f}, AUC {reg['auc']:.2f}),",
+         f"calibrated calls {int(regc['correct_calls'])} of {int(regc['n_calls'])};  calibration: {cal['control_loo_mean_pct']:.1f} % of gray "
+         f"matter beyond |$z_{{\\mathrm{{AI}}}}$| \u2265 1.96 in controls, {cal['patient_mean_pct']:.1f} % in patients",
+         "(in-house: 6.9 % / 12.6 %);  an antisymmetric multivariate classifier gave no further gain"], GREY, GREY_H)
 
     fig.savefig(FIG / "fig5_external_cohort.png", dpi=300, bbox_inches="tight", pad_inches=0.04)
     fig.savefig(FIG / "fig5_external_cohort.pdf", bbox_inches="tight", pad_inches=0.04)
@@ -586,7 +615,8 @@ def fig5_sens_spec():
         bars = [("asymmetry\nmap", L[L.method == "#4 |zAI|>=1.96"].iloc[0], "#2b6cb0"), ("perfusion\n$z$", L[L.method == "#3 raw"].iloc[0], "#7b4ea3")]
         if ds == "chalfont":
             A = pd.read_csv(BASE / "ez_analysis_mdt/v2/chalfont/advanced_localization_li.csv"); A = A[A.ez_lobe.isin(["temporal", "frontal", "parietal", "occipital"])]
-            bars.append(("regional\n$\\bar{z}$", dict(hits=int((A.ez_lobe == A.pred_lobe).sum()), n=len(A)), "#1a9850"))
+            # side from the antisymmetric multivariate classifier, lobe from its covariate-adjusted z_LI
+            bars.append(("multivariate\n$z_{\\mathrm{LI}}$", dict(hits=int((A.ez_lobe == A.pred_lobe).sum()), n=len(A)), "#1a9850"))
         n = int(bars[0][1]["n"]); base = int(str(bars[0][1]["majority_lobe"]).split()[1].split("/")[0])
         labs = [b[0] for b in bars] + ["always\ntemporal"]; vals = [b[1]["hits"] / n for b in bars] + [base / n]; cols = [b[2] for b in bars] + ["#bdbdbd"]
         ax.bar(range(len(vals)), vals, color=cols, width=0.65)
@@ -608,6 +638,277 @@ def fig5_sens_spec():
     plt.close(fig)
 
 
+def figS_lesion_reference():
+    """Fig. S (lesion reference): hand-drawn lesion masks of the external cohort as the voxel-level reference.
+    (a) CBF asymmetry between the lesion and its mirror, as a z against the same mask in the 66 controls, by pathology;
+    (b) detection at the lesion against the same place in controls; (c) whether the outputs name the lesion's region.
+    Data: ez_analysis_mdt/perfz/chalfont/lesion_reference.csv (scripts/audit/perfusion_z_lateralization.py --lesions)."""
+    plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"]})
+    L = pd.read_csv(BASE / "ez_analysis_mdt/perfz/chalfont/lesion_reference.csv"); L = L[L.label_matches_mask == 1]; n = len(L)
+    INK, MUTED, HYPO, HYPER, MID, CTL = "#1f1f1f", "#6b6b6b", "#2b6cb0", "#c0392b", "#9aa5b1", "#c9ced6"
+    order = [g for g in ("HS", "tumour", "FCD", "cavernoma", "gliosis", "other lesion") if (L.path_group == g).any()]
+    fig, ax = plt.subplots(1, 3, figsize=(15.5, 4.5), gridspec_kw=dict(width_ratios=[1.45, 1, 1], wspace=0.95))
+    a = ax[0]; a.axhspan(-1.96, 1.96, color="#eef1f5", zorder=0); a.axhline(0, color=MUTED, lw=0.6)
+    rng = np.random.default_rng(0)
+    for k, g in enumerate(order):
+        d = L[L.path_group == g]; x = k + rng.uniform(-0.17, 0.17, len(d)); col = d.dir_lesion.map({"hypo": HYPO, "hyper": HYPER}).fillna(MID)
+        a.scatter(x, d.ai_lesion_z.clip(-8, 8), c=list(col), s=34, edgecolor="white", linewidth=0.6, zorder=3)
+        for xx, zz in zip(x, d.ai_lesion_z):
+            if abs(zz) > 8: a.annotate(f"{zz:+.0f}", (xx, np.sign(zz) * 8), xytext=(5, 0), textcoords="offset points", fontsize=7.5, color=MUTED, va="center")
+        a.text(k, -9.4, f"{int((d.ai_lesion_z < 0).sum())}/{len(d)} lower", ha="center", fontsize=8, color=INK)
+    a.set_xticks(range(len(order))); a.set_xticklabels([f"{g}\n(n = {(L.path_group == g).sum()})" for g in order], fontsize=8.5)
+    a.set_ylim(-10.3, 8.8); a.set_ylabel("lesion vs mirror CBF asymmetry\n(z against the same mask in 66 controls)")
+    a.text(-0.4, 7.6, "lesion higher than its mirror (hyper)", fontsize=8, color=HYPER); a.text(-0.4, -7.9, "lesion lower than its mirror (hypo)", fontsize=8, color=HYPO)
+    a.text(len(order) - 0.45, 1.3, "control range", ha="right", fontsize=7.5, color=MUTED)
+    a.set_title(f"a  Direction at the drawn lesion: lower in {int((L.ai_lesion_z < 0).sum())} of {n},\n    beyond the control range hypo {int((L.dir_lesion == 'hypo').sum())}, hyper {int((L.dir_lesion == 'hyper').sum())}", loc="left", fontsize=9.5, color=INK)
+    b = ax[1]
+    items = [("flagged share of the lesion\nabove the control 95th pct.", L.zai_frac_beyond_controls.mean(), 0.05), ("largest cluster pair\nat the lesion", (L.rank_pair_at_lesion == 1).mean(), L.ctrl_top1.mean()),
+             ("one of the 3 largest pairs\nat the lesion", (L.rank_pair_at_lesion <= 3).mean(), L.ctrl_top3.mean()), ("any cluster\ninside the lesion", L.zai_hit.mean(), L.ctrl_hit.mean())]
+    y = np.arange(len(items))[::-1]
+    b.barh(y + 0.19, [v for _, v, _ in items], 0.36, color=HYPO, label="patients, own lesion"); b.barh(y - 0.19, [c for _, _, c in items], 0.36, color=CTL, label="controls, same place")
+    for yy, (_, v, c) in zip(y, items):
+        b.text(v + 0.02, yy + 0.19, f"{int(round(v * n))}/{n}", va="center", fontsize=8.5, color=INK); b.text(c + 0.02, yy - 0.19, f"{100 * c:.0f} %", va="center", fontsize=8.5, color=MUTED)
+    b.set_yticks(y); b.set_yticklabels([t for t, _, _ in items], fontsize=8.5); b.set_xlim(0, 1.3); b.set_xlabel("proportion"); b.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.45, -0.17), ncol=2)
+    b.set_title("b  Asymmetry z-map at the lesion\n    against the same place in controls", loc="left", fontsize=9.5, color=INK)
+    c = ax[2]
+    base = L.ref_top.map(lambda t: t.split("-", 1)[-1]).value_counts(); always = L.ref_regions.map(lambda s_: base.index[0] in [x.split("-", 1)[-1] for x in s_.split(";")]).mean()
+    it = [("report: largest cluster's region", L.hit4_top1.mean(), HYPO), ("asymmetry z: most-flagged region", L.share4_top1.mean(), HYPO), ("asymmetry z: 3 most-flagged regions", L.share4_hit3.mean(), HYPO),
+          ("perfusion z: 3 most-hypoperfused", L.share3_hit3.mean(), "#3a8f6b"), (f"always '{base.index[0].lower()}'", always, CTL)]
+    y = np.arange(len(it))[::-1]; c.barh(y, [v for _, v, _ in it], 0.55, color=[k for _, _, k in it])
+    for yy, (_, v, _) in zip(y, it): c.text(v + 0.02, yy, f"{int(round(v * n))}/{n}", va="center", fontsize=8.5, color=INK)
+    c.axvline(3 / 37, color=MUTED, lw=0.8, ls=":"); c.text(3 / 37 + 0.015, -0.47, "chance for 3 of 37 regions", fontsize=7.5, color=MUTED)
+    c.set_yticks(y); c.set_yticklabels([t for t, _, _ in it], fontsize=8.5); c.set_xlim(0, 1.0); c.set_xlabel("lesion region named (proportion)")
+    c.set_title("c  Does the output name the lesion's region?\n    below the most frequent region", loc="left", fontsize=9.5, color=INK)
+    for x in ax:
+        for sp in ("top", "right"): x.spines[sp].set_visible(False)
+        x.tick_params(colors=INK)
+    fig.savefig(FIG / "figS_lesion_reference.pdf", bbox_inches="tight"); fig.savefig(FIG / "figS_lesion_reference.png", dpi=300, bbox_inches="tight"); plt.close(fig)
+    print("  figS_lesion_reference: n =", n)
+
+
+def figS_region_localization():
+    """Fig. S (region-level localization): does each analysis name a region of the reference (drawn lesion, or the structure named
+    in the record) among its top 1 / top 3 of the 37 region pairs? Black ticks: the same ranking on the leave-one-out controls
+    (external cohort) or chance (in-house). Data: ez_analysis_mdt/perfz/<dataset>/region_localization.csv
+    (scripts/audit/perfusion_z_lateralization.py --regions)."""
+    plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"]})
+    C = pd.read_csv(BASE / "ez_analysis_mdt/perfz/chalfont/region_localization.csv"); I = pd.read_csv(BASE / "ez_analysis_mdt/perfz/inhouse/region_localization.csv")
+    INK, MUTED, DARK, LIGHT, GREY = "#1f1f1f", "#6b6b6b", "#2b6cb0", "#9cc0e4", "#c9ced6"
+    names = {"report": "report: largest clusters", "share4_z": "asymmetry z: share vs controls", "share3": "perfusion z: hypoperfused share",
+             "share3_z": "perfusion z: share, Gaussian z", "li_side": "regional z$_{LI}$, towards the side",
+             "hypohyper_pct": "calibrated, hypo or hyper", "hypo_pct": "calibrated perfusion (fix 1 + 2)", "hypo_pct_atrophy": "calibrated + atrophy first (fix 3)", "baseline": "always 'hippocampus'"}
+    FIX = {"hypo_pct": "#1a7f4b", "hypo_pct_atrophy": "#1a7f4b", "hypohyper_pct": "#7fb89a"}
+    fig, ax = plt.subplots(1, 3, figsize=(15.5, 5.0), gridspec_kw=dict(width_ratios=[1.25, 1.25, 1], wspace=0.12), sharey=True)
+    def panel(a, T, tier, title, null):
+        d = T[T.reference == tier].set_index("key"); allk = list(names); keys = [k for k in allk if k in d.index]; y = [len(allk) - 1 - allk.index(k) for k in keys]; n = int(d.n.iloc[0])
+        for yy, k in zip(y, keys):
+            r = d.loc[k]; base = k == "baseline"
+            dark, light = ("#8d949e", GREY) if base else (FIX[k], "#b9dcc7") if k in FIX else (DARK, LIGHT)
+            a.barh(yy, r.top3 / n, 0.62, color=light); a.barh(yy, r.top1 / n, 0.62, color=dark)
+            a.text(r.top3 / n + 0.015, yy, f"{int(r.top1)} | {int(r.top3)}", va="center", fontsize=8.5, color=INK)
+            v = r.control_top3 if null == "control" and np.isfinite(r.control_top3) else r.chance_top3
+            if not base: a.plot([v, v], [yy - 0.36, yy + 0.36], color=INK, lw=1.6)
+        a.set_yticks(range(len(allk))); a.set_yticklabels([names[k] for k in allk[::-1]], fontsize=8.5); a.set_ylim(-0.6, len(allk) - 0.4); a.set_xlim(0, 0.82)
+        for k in allk:
+            if k not in keys: a.text(0.01, len(allk) - 1 - allk.index(k), "no native volumes" if k == "hypo_pct_atrophy" else "no control asymmetry maps" if k == "share4_z" else "not computed", va="center", fontsize=7.5, color=MUTED)
+        a.set_xlabel("patients with a reference region named (proportion)")
+        a.set_title(f"{title} (n = {n})", loc="left", fontsize=9.5, color=INK)
+        for sp in ("top", "right"): a.spines[sp].set_visible(False)
+    panel(ax[0], C, "all with a region reference", "a  External: all region references", "control")
+    panel(ax[1], C, "test (record references)", "b  External, held-out test: record references", "control")
+    panel(ax[2], I, "all with a region reference", "c  In-house: structure named in the record", "chance")
+    h = [mpatches.Patch(color=DARK, label="top 1"), mpatches.Patch(color=LIGHT, label="top 3 (labels: top 1 | top 3)"), mpatches.Patch(color="#1a7f4b", label="calibrated rankings (this revision)"), plt.Line2D([0], [0], color=INK, lw=1.6, label="top 3 in controls at the same regions (a, b) or by chance (c)")]
+    fig.legend(handles=h, loc="lower center", ncol=4, frameon=False, fontsize=8.5, bbox_to_anchor=(0.5, -0.07))
+    fig.savefig(FIG / "figS_region_localization.pdf", bbox_inches="tight"); fig.savefig(FIG / "figS_region_localization.png", dpi=300, bbox_inches="tight"); plt.close(fig)
+    print("  figS_region_localization")
+
+
+def figS_cross_cohort():
+    """Fig. S (method by cohort): balanced accuracy (no call = not right) with patient-bootstrap 95 % CIs for every method on the
+    in-house (n = 13) and external (n = 93) cohorts, the always-majority baseline (0.5), and (b) the external cohort by
+    pathology. Data: ez_analysis_mdt/v2/cross_cohort/methods.csv (scripts/v2/multimetric_comparison.py --cross)."""
+    plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"]})
+    M = pd.read_csv(BASE / "ez_analysis_mdt/v2/cross_cohort/methods.csv")
+    INK, MUTED, IN, CH = "#1f1f1f", "#6b6b6b", "#c0504d", "#2b6cb0"
+    short = {"rule": "#4 voxel cluster rule", "voxel_mass": "voxel hypoperfused mass", "perfz": "#3 hypoperfused gray matter",
+             "regional_li": "#1 regional LI (cut fitted in-sample)", "regional_z": "regional z$_{LI}$ (TC)", "regional_z_cal": "regional z$_{LI}$, calibrated",
+             "regional_z_flow": "regional z$_{LI}$ (Flow)", "hipp_volume": "hippocampal volume (FIRST)", "hipp_volume_cal": "hippocampal volume, calibrated",
+             "sequential": "volume, then Flow regional z$_{LI}$", "thesis": "thesis |AI| ≥ 10 % count", "thesis_roi": "thesis ROI reading (beside presumed EZ)",
+             "thesis_visual": "thesis visual reading (beside presumed EZ)"}
+    order = ["sequential", "regional_z_flow", "hipp_volume", "regional_z", "voxel_mass", "perfz", "rule", "regional_li", "thesis_roi",
+             "thesis_visual", "thesis", "hipp_volume_cal", "regional_z_cal"]
+    M = M.set_index("method").loc[order]
+    fig, ax = plt.subplots(1, 2, figsize=(14.5, 5.6), gridspec_kw=dict(width_ratios=[1.6, 1], wspace=0.06), sharey=True)
+    a = ax[0]; y = np.arange(len(order))[::-1]
+    a.axvline(0.5, color=MUTED, lw=1, ls="--", zorder=0)
+    for d, col, dy in (("inhouse", IN, 0.17), ("chalfont", CH, -0.17)):
+        for yy, (k, r) in zip(y, M.iterrows()):
+            if r.get(f"{d}_status") != "evaluated":
+                continue
+            a.plot([r[f"{d}_bal_lo"], r[f"{d}_bal_hi"]], [yy + dy] * 2, color=col, lw=1.6, alpha=0.8)
+            sig = r[f"{d}_p_vs_majority"] < 0.05
+            a.plot(r[f"{d}_bal"], yy + dy, "o", ms=6.5, color=col, mfc=col if sig else "white", mew=1.6)
+            n = int(r[f"{d}_n"]); a.text(1.02, yy + dy, f"{int(r[f'{d}_right'])}/{n}" + (f", {int(r[f'{d}_no_call'])} n.c." if r[f"{d}_no_call"] else ""),
+                                          color=col, fontsize=7.5, va="center")
+    a.set_yticks(y); a.set_yticklabels([short[k] for k in order], fontsize=9); a.set_xlim(0, 1.27); a.set_xticks(np.arange(0, 1.01, 0.2))
+    a.set_xlabel("balanced accuracy (no call counted as not right), patient-bootstrap 95 % CI", fontsize=9)
+    a.set_title("a  Every method on both cohorts", loc="left", fontsize=11, fontweight="bold", color=INK)
+    for s in ("top", "right"): a.spines[s].set_visible(False)
+    b = ax[1]; groups = [("HS", "#1a7f4b"), ("other_lesion", "#9c6ade"), ("MRI_negative", "#d08c2b")]
+    for j, (g, col) in enumerate(groups):
+        for yy, (k, r) in zip(y, M.iterrows()):
+            v = r.get(f"chalfont_{g}")
+            if isinstance(v, str):
+                kk, nn = map(int, v.split("/")); b.barh(yy + 0.27 - 0.27 * j, kk / nn, height=0.25, color=col, alpha=0.85)
+                b.text(kk / nn + 0.01, yy + 0.27 - 0.27 * j, v, fontsize=6.5, va="center", color=col)
+    b.axvline(0.5, color=MUTED, lw=1, ls="--", zorder=0); b.set_xlim(0, 1.12)
+    b.set_xlabel("share right in the external cohort (no call = not right)", fontsize=9)
+    b.set_title("b  External cohort by pathology", loc="left", fontsize=11, fontweight="bold", color=INK)
+    for s in ("top", "right"): b.spines[s].set_visible(False)
+    h = [plt.Line2D([0], [0], marker="o", color=IN, lw=1.6, label="in-house, n = 13 (majority 8/13; 12/13 needed for p < 0.05)"),
+         plt.Line2D([0], [0], marker="o", color=CH, lw=1.6, label="external, n = 93 (majority 50/93; 59/93 needed)"),
+         plt.Line2D([0], [0], marker="o", color=INK, mfc="white", lw=0, label="open: not above the majority baseline; filled: p < 0.05; n.c. = no call"),
+         mpatches.Patch(color="#1a7f4b", label="HS (25)"), mpatches.Patch(color="#9c6ade", label="other lesion (21)"), mpatches.Patch(color="#d08c2b", label="MRI-negative (47)")]
+    fig.legend(handles=h, loc="lower center", ncol=3, frameon=False, fontsize=8.3, bbox_to_anchor=(0.5, -0.1))
+    fig.savefig(FIG / "figS_cross_cohort.pdf", bbox_inches="tight"); fig.savefig(FIG / "figS_cross_cohort.png", dpi=300, bbox_inches="tight"); plt.close(fig)
+    out = BASE / "visual_analysis/cross_cohort"; out.mkdir(parents=True, exist_ok=True)
+    import shutil; shutil.copy(FIG / "figS_cross_cohort.png", out / "cross_cohort.png")
+    print("  figS_cross_cohort")
+
+
+def figS_viewer_captures():
+    """Fig. S (viewer captures): real FSLeyes windows of the interactive viewer for one in-house (P016) and one external
+    (D030) patient, the same three menu options per row: 13 = #4 zAI, 16 = #3 perfusion z, 22 = regional z_LI.
+    The captures are the unmodified windows saved by `python interactive_viewer.py --subject <ID> --tour`
+    (visual_analysis/viewer_tour/<ID>/NN_<option>_fsleyes.png, 1728 x 972 px); each is only cropped below the FSLeyes menu
+    bar and toolbars (CROP), keeping the three ortho views, the overlay list and the location panel. The PDF embeds the
+    pixels unresampled (interpolation 'none'); the PNG is antialiased to 300 dpi. Row headers and panel subtitles are read
+    from the terminal text of the same tour (NN_<option>.txt)."""
+    from PIL import Image
+    plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"]})
+    TOUR = BASE / "visual_analysis/viewer_tour"
+    CROP = (0, 152, 1728, 951)   # (left, upper, right, lower) window px: rows 0-151 = menu bar + 2 toolbar rows, 951-971 = status bar
+    INK, MUTED, EDGE = "#1f1f1f", "#6b6b6b", "#9aa5b1"
+    cols = [("13_view_zai_asymmetry_map", "#4 zAI vs controls (voxel vs mirror)", "shown at |zAI| \u2265 1.96"),
+            ("16_view_zscore_control_map", "#3 perfusion z vs controls", "one-sided against the controls, shown at |z| \u2265 1.96"),
+            ("22_view_regional_normative", "regional z$_{LI}$ vs controls (37 region pairs)",
+             "one value per region pair, shown at |z$_{LI}$| \u2265 1")]
+    rows = [("a", "P016", "in-house", "right mesial TLE"), ("b", "D030", "external", "left HS + FCD, resected")]
+    fig, ax = plt.subplots(2, 3, figsize=(15.5, 6.7))
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.86, bottom=0.01, wspace=0.03, hspace=0.45)
+    imgs = []
+    for r, (row, pid, cohort, dx) in enumerate(rows):
+        head = re.search(r"reference (\w+)\s+rule \w+ \(([^)]+)\)", (TOUR / pid / "24_view_all_layers.txt").read_text())
+        ref, rule = head.groups() if head else ("?", "?")
+        ax[r, 0].annotate(f"{row}  {pid}: {cohort} cohort, {dx} (reference side {ref}); voxel rule {rule}", (0, 1),
+                          xycoords="axes fraction", xytext=(0, 45), textcoords="offset points", ha="left", va="bottom",
+                          fontsize=11.5, fontweight="bold", color=INK)
+        for c, (stem, title, shown) in enumerate(cols):
+            im = Image.open(TOUR / pid / f"{stem}_fsleyes.png").convert("RGB")
+            if im.size != (1728, 972):
+                raise ValueError(f"{pid} {stem}: window {im.size}; CROP assumes 1728 x 972")
+            a = ax[r, c]
+            imgs.append(a.imshow(np.asarray(im.crop(CROP)), interpolation="none"))
+            m = re.search(r"Opened at voxel \((\d+), (\d+), (\d+)\): strongest clinical-tier cluster (\d+): ([^,]+), (\w+), "
+                          r"peak zAI ([+-]?[\d.]+)", (TOUR / pid / f"{stem}.txt").read_text())
+            sub = (f"option {int(stem[:2])}; cursor: centroid of the strongest clinical-tier cluster\n{m[5]}, {m[6]} class, peak zAI "
+                   + f"{float(m[7]):.2f}".replace("-", "\u2212") + f"; {shown}") if m else \
+                  f"option {int(stem[:2])}; cursor: image centre (FSLeyes default)\n{shown}"
+            a.annotate(f"{row}{c + 1}  {title}", (0, 1), xycoords="axes fraction", xytext=(0, 30), textcoords="offset points",
+                       ha="left", va="baseline", fontsize=10.5, fontweight="bold", color=INK)
+            a.annotate(sub, (0, 1), xycoords="axes fraction", xytext=(0, 5), textcoords="offset points", ha="left", va="baseline",
+                       fontsize=8.5, color=MUTED)
+            a.set_xticks([]); a.set_yticks([])
+            for sp in a.spines.values():
+                sp.set_color(EDGE); sp.set_linewidth(0.6)
+    fig.savefig(FIG / "figS_viewer_captures.pdf", bbox_inches="tight")
+    for i in imgs:
+        i.set_interpolation("antialiased")
+    fig.savefig(FIG / "figS_viewer_captures.png", dpi=300, bbox_inches="tight"); plt.close(fig)
+    print("  figS_viewer_captures: P016, D030 x options 13, 16, 22")
+
+
+def figS_region_atlas():
+    """Fig. S (where the asymmetry occurs): (a) EZ-side-normalized region map on the symmetric template, external cohort (n = 93):
+    each region pair painted with the share of patients whose region is hypoperfused beyond the 95th percentile of the controls,
+    ipsilateral to the EZ on the left of the image and contralateral on the right; (b) ipsilateral vs contralateral share per region
+    (regions ordered by the difference; control rate dashed; * exact McNemar p < 0.05); (c) the difference by pathology.
+    Data: ez_analysis_mdt/perfz/<dataset>/region_atlas.csv (scripts/audit/perfusion_z_lateralization.py --atlas)."""
+    import nibabel as nib
+    from matplotlib.colors import LinearSegmentedColormap
+    plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"]})
+    A = pd.read_csv(BASE / "ez_analysis_mdt/perfz/chalfont/region_atlas.csv")
+    I = pd.read_csv(BASE / "ez_analysis_mdt/perfz/inhouse/region_atlas.csv")
+    a = A[A.stratum == "all"].set_index("key")
+    sys.path.insert(0, str(BASE / "scripts/v2")); from analyze_v2 import PAIRS
+    parc = np.asanyarray(nib.load(str(BASE / "external_chalfont/atlas/consensus_parcellation_sym.nii.gz")).dataobj).astype(np.int32)
+    t1 = np.asanyarray(nib.load(str(BASE / "symreg/templates/T1_sym.nii.gz")).dataobj).astype(np.float32)
+    aff = nib.load(str(BASE / "symreg/templates/T1_sym.nii.gz")).affine
+    val = np.full(parc.shape, np.nan, np.float32)
+    for l, r, k in PAIRS:          # left label carries the ipsilateral share, right label the contralateral share
+        val[parc == l] = a.at[k, "ipsi_hypo_pct"]; val[parc == r] = a.at[k, "contra_hypo_pct"]
+    flip_x = aff[0, 0] < 0          # index 0 = right: reverse axis 0 so the left hemisphere is on the left (neurological view)
+    def sl(vol, axis, idx):
+        s = np.take(vol, idx, axis=axis)
+        if axis != 0 and flip_x: s = s[::-1, :]
+        return np.rot90(s)
+    cmap = LinearSegmentedColormap.from_list("hypo", ["#f7fbff", "#9ecae1", "#2171b5", "#08306b"]); cmap.set_bad(alpha=0)
+    def vox(mm):  # world mm -> voxel index along each axis
+        return np.round(np.linalg.inv(aff) @ np.array([*mm, 1]))[:3].astype(int)
+    cuts = [("axial z = -20 mm", 2, vox((0, 0, -20))[2]), ("axial z = +2 mm", 2, vox((0, 0, 2))[2]),
+            ("coronal y = -20 mm", 1, vox((0, -20, 0))[1]), ("coronal y = +30 mm", 1, vox((0, 30, 0))[1])]
+    fig = plt.figure(figsize=(15.5, 9.2))
+    gs = fig.add_gridspec(2, 4, height_ratios=[1, 1.25], hspace=0.28, wspace=0.08)
+    for j, (title, ax_, idx) in enumerate(cuts):
+        ax = fig.add_subplot(gs[0, j])
+        ax.imshow(sl(t1, ax_, idx), cmap="gray", vmin=0, vmax=np.percentile(t1[t1 > 0], 99.5))
+        im = ax.imshow(np.ma.masked_invalid(sl(val, ax_, idx)), cmap=cmap, vmin=0, vmax=25, alpha=0.88)
+        ax.set_title(title, fontsize=9.5); ax.axis("off")
+        ax.text(0.02, 0.02, "ipsilateral\n(EZ side)", transform=ax.transAxes, fontsize=8, color="white", va="bottom")
+        ax.text(0.98, 0.02, "contra-\nlateral", transform=ax.transAxes, fontsize=8, color="white", va="bottom", ha="right")
+        if j == 0:
+            ax.text(-0.02, 1.13, "a  Where the region is hypoperfused beyond controls (external, n = 93; EZ side always on the left)",
+                    transform=ax.transAxes, fontsize=11, fontweight="bold")
+    cb = fig.colorbar(im, ax=fig.axes[:4], fraction=0.015, pad=0.01); cb.set_label("% of patients (controls: about 6 %)", fontsize=8.5)
+    # ---- b: ipsi vs contra per region, ordered by the difference
+    sub = gs[1, :].subgridspec(1, 2, width_ratios=[3.0, 1.15], wspace=0.30)
+    ab = fig.add_subplot(sub[0, 0])
+    o = a.sort_values("excess_hypo_pct", ascending=False)
+    x = np.arange(len(o))
+    ab.bar(x - 0.2, o.ipsi_hypo_pct, 0.4, color="#2171b5", label="ipsilateral to the EZ")
+    ab.bar(x + 0.2, o.contra_hypo_pct, 0.4, color="#bdbdbd", label="contralateral")
+    ab.plot(x, o.control_hypo_pct, "k--", lw=1, label="controls (leave-one-out)")
+    for xi, (k, r) in zip(x, o.iterrows()):
+        if r.p_mcnemar_hypo < 0.05:
+            ab.text(xi, max(r.ipsi_hypo_pct, r.contra_hypo_pct) + 0.6, "*", ha="center", fontsize=13, fontweight="bold")
+    ab.set_xticks(x); ab.set_xticklabels(o.region, rotation=70, fontsize=8, ha="right")
+    for t, (k, r) in zip(ab.get_xticklabels(), o.iterrows()):
+        t.set_color({"temporal": "#b2182b", "frontal": "#2166ac", "insula_cingulate": "#1a7f4b", "thalamus": "#7b3294"}.get(r.lobe, "#555555"))
+    ab.set_ylabel("% of patients beyond the control 95th percentile", fontsize=9)
+    ab.set_title("b  Hypoperfusion beyond controls by region, ipsilateral vs contralateral (external, n = 93; * McNemar p < 0.05)",
+                 loc="left", fontsize=10, fontweight="bold")
+    ab.legend(frameon=False, fontsize=8.5, loc="upper right", ncol=1)
+    for s in ("top", "right"): ab.spines[s].set_visible(False)
+    # ---- c: difference by stratum (top regions)
+    ac = fig.add_subplot(sub[0, 1])
+    top = list(o.index[:10]) + ["thalamus", "amygdala"]
+    strata = [("all", A, "external\nall (93)"), ("HS", A, "HS\n(25)"), ("other lesion", A, "other\nlesion (21)"), ("MRI-negative", A, "MRI-neg.\n(47)"), ("all", I, "in-house\n(13)")]
+    M = np.array([[T[(T.stratum == st)].set_index("key").at[k, "excess_hypo_pct"] for st, T, _ in strata] for k in top])
+    P = np.array([[T[(T.stratum == st)].set_index("key").at[k, "p_mcnemar_hypo"] for st, T, _ in strata] for k in top])
+    imc = ac.imshow(M, cmap="RdBu", vmin=-25, vmax=25, aspect="auto")
+    for i_ in range(M.shape[0]):
+        for j_ in range(M.shape[1]):
+            ac.text(j_, i_, f"{M[i_, j_]:+.0f}" + ("*" if P[i_, j_] < 0.05 else ""), ha="center", va="center", fontsize=7.5,
+                    color="white" if abs(M[i_, j_]) > 15 else "black")
+    ac.set_yticks(range(len(top))); ac.set_yticklabels([a.at[k, "region"] for k in top], fontsize=8)
+    ac.set_xticks(range(len(strata))); ac.set_xticklabels([s[2] for s in strata], fontsize=7.5)
+    ac.set_title("c  Ipsi- minus contralateral (% points)", loc="left", fontsize=10, fontweight="bold")
+    fig.savefig(FIG / "figS_region_atlas.pdf", bbox_inches="tight"); fig.savefig(FIG / "figS_region_atlas.png", dpi=300, bbox_inches="tight"); plt.close(fig)
+    out = BASE / "visual_analysis/region_atlas"; out.mkdir(parents=True, exist_ok=True)
+    import shutil; shutil.copy(FIG / "figS_region_atlas.png", out / "region_atlas.png")
+    print("  figS_region_atlas")
+
+
 if __name__ == "__main__":
     fig1_schematic()
     figS_workflow()
@@ -619,4 +920,10 @@ if __name__ == "__main__":
                 ("P016", "right TLE, MRI-negative\nhypoperfusion, concordant"),
                 ("P027", "right TLE\nhypoperfusion, discordant"),
                 ("P015", "left TLE\nhyperperfusion, discordant")])
+    figS2_chalfont_cases()
+    figS_lesion_reference()
+    figS_region_localization()
+    figS_cross_cohort()
+    figS_viewer_captures()
+    figS_region_atlas()
     print("done")
