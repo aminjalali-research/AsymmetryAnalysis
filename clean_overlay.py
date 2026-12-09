@@ -114,7 +114,9 @@ def set_dataset(results_root="results_zscore", atlas=None, sym=True):
     if atlas is None:
         load_clinical_roi_mask = _pubfig.load_clinical_roi_mask
         return
-    fixed = np.isin(nib.load(str(BASE_DIR / atlas)).get_fdata().astype(np.int32), CLINICAL_ROI_LABELS)
+    # list(): np.isin treats a set as ONE object (0-d object array), not as its members, and returned an
+    # all-False mask, so the viewer's island-cleaned option showed nothing for every patient (fixed 2026-12-07).
+    fixed = np.isin(nib.load(str(BASE_DIR / atlas)).get_fdata().astype(np.int32), sorted(CLINICAL_ROI_LABELS))
 
     def _fixed_atlas_mask(patient_id, ref_shape=None):
         return fixed if ref_shape is None or fixed.shape == tuple(ref_shape) else None

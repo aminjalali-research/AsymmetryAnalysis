@@ -404,6 +404,34 @@ def test_menu_follows_methods_order():
     assert not re.search(r"[Oo]ptions? \d", body)       # every "option N" in a note comes from OPTION
 
 
+def test_island_cleaning_fixed_atlas_mask_keeps_the_37_pairs(tmp_path):
+    """np.isin(x, a_set) is all False (a set is one object to numpy): option 28 showed nothing for every patient."""
+    spec = importlib.util.spec_from_file_location("clean_overlay", ROOT / "clean_overlay.py")
+    co = importlib.util.module_from_spec(spec)
+    sys.modules["clean_overlay"] = co
+    spec.loader.exec_module(co)
+    atlas = np.zeros(_VIEW_SHAPE, np.int32)
+    atlas[1:3], atlas[3:5], atlas[5:7] = 17, 2, 1030          # hippocampus, white matter, superior temporal
+    _view_save(tmp_path / "atlas.nii.gz", atlas)
+    co.set_dataset("results_zscore", str(tmp_path / "atlas.nii.gz"))
+    mask = co.load_clinical_roi_mask("X", ref_shape=_VIEW_SHAPE)
+    assert mask.sum() == ((atlas == 17) | (atlas == 1030)).sum() > 0 and not mask[atlas == 2].any()
+
+
+def test_tour_captures_every_window_kind_and_renders_the_terminal(tmp_path):
+    """--tour grabs a window when the option prints either launch message; the terminal PNG is cut to max_rows."""
+    import inspect
+    import interactive_viewer as iv
+    from PIL import Image
+    src = inspect.getsource(iv)
+    assert 'print("  [+] FSLeyes launched.")' in src and 'print("FSLeyes started' in src
+    tour = inspect.getsource(iv.run_tour)
+    assert '"FSLeyes launched" in body' in tour and '"FSLeyes started" in body' in tour
+    png, rows = iv.render_terminal_png([f"line {k}" for k in range(50)], tmp_path / "t.png", "title", cols=40, max_rows=10)
+    assert rows == 10 and Image.open(png).size[1] < Image.open(
+        iv.render_terminal_png([f"line {k}" for k in range(50)], tmp_path / "u.png", "title", cols=40)[0]).size[1]
+
+
 def test_voxel_ai_is_02s_index_and_antisymmetric(tmp_path):
     import interactive_viewer as iv
     cbf = np.random.default_rng(0).uniform(10, 80, _VIEW_SHAPE)
@@ -624,3 +652,149 @@ def test_inhouse_sources_verified_against_thesis():
     bad = v[~v["ok"]]
     assert bad.empty, bad[["kind", "id", "column", "code", "quote"]].to_string()
     assert (v["kind"] == "tier").sum() == 17 and (v["kind"] == "quote").sum() >= 140
+
+
+def test_lesion_direction_rule_matches_pipeline_and_pathology_classes():
+    """The lesion-level direction call is the pipeline's own rule (02_ _classify_direction), not a copy that can drift;
+    a tumour anywhere in the pathology label wins over the other classes (dual pathology)."""
+    pz = _load_script("pz", "scripts/audit/perfusion_z_lateralization.py"); zai = _load_script("zai02", "02_compute_zai.py")
+    for zc in (-3.0, -2.0, -1.2, 0.0, 0.7, 2.0, 4.1):
+        for zm in (-2.5, -0.4, 0.0, 0.7, 1.9, 2.6):
+            cls, side, _ = zai._classify_direction(zc, zm, "L", "R")
+            assert pz.classify_direction(zc, zm, "L", "R") == (cls, side)
+    assert pz.classify_direction(-2.4, 0.3, "L", "R") == ("hypo", "L") and pz.classify_direction(0.3, 2.4, "L", "R") == ("hyper", "R")
+    assert [pz.path_group(p) for p in ("HS [histology]", "HS + ganglioglioma [histology]", "FCD + DNET + TSC", "cavernoma (suspected)", "HS + FCD", "MRI-negative", "heterotopia")] == \
+           ["HS", "tumour", "tumour", "cavernoma", "HS", "MRI-negative", "other lesion"]
+
+
+@pytest.mark.skipif(not (Path(__file__).resolve().parents[1] / "ez_analysis_mdt/perfz/chalfont/lesion_reference.csv").exists(),
+                    reason="needs the lesion-mask outputs (perfusion_z_lateralization.py --dataset chalfont --lesions)")
+def test_lesion_reference_counts_and_label_conflicts():
+    """Lesion-mask reference: the two masks on the other side than the label stay out of every count, each patient is
+    read against the same mask in controls, and the headline counts are the ones in the manuscript and the deck."""
+    import pandas as pd
+    L = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/lesion_reference.csv"); C = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/lesion_controls.csv")
+    assert len(L) == 46 and sorted(L[L.label_matches_mask == 0].id) == ["D035", "D062"]
+    ok = L[L.label_matches_mask == 1]; S = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/lesion_summary.csv").set_index("group")
+    assert S.loc["all (label side = mask side)", "n"] == len(ok) == 44 and C.groupby("mask").control.nunique().eq(66).all()
+    assert (int((ok.ai_lesion_z < 0).sum()), int((ok.dir_lesion == "hypo").sum()), int((ok.dir_lesion == "hyper").sum())) == (37, 10, 1)
+    assert int((ok[ok.path_group == "tumour"].dir_lesion == "hyper").sum()) == 0
+    assert (int(ok.zai_frac_beyond_controls.sum()), int((ok.rank_pair_at_lesion == 1).sum()), int(ok.hit4_top1.sum())) == (19, 19, 7)
+    assert 0.15 < ok.ctrl_top1.mean() < 0.21 and ok.ctrl_hit.mean() > 0.7      # a cluster at the lesion is common in controls too
+    D = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/direction_by_pathology.csv").set_index("group")
+    assert (D.loc["rule class: hyper", "n"], D.loc["rule class: hyper", "rule_correct"], D.loc["rule class: hypo", "rule_correct"]) == (31, 10, 39)
+
+
+@pytest.mark.skipif(not (Path(__file__).resolve().parents[1] / "ez_analysis_mdt/perfz/chalfont/label_sensitivity.csv").exists(),
+                    reason="needs ez_analysis_mdt/perfz/chalfont/label_sensitivity.csv")
+def test_label_sensitivity_keeps_the_recorded_reference():
+    """One external side is under review (D062). The recorded reference stays primary: the 'as recorded' rows must equal the
+    published counts, and the review can only add the one patient to each method."""
+    import pandas as pd
+    T = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/label_sensitivity.csv"); A = T[T["labels"] == "as recorded"].set_index("key"); B = T[T["labels"] == "review applied"].set_index("key")
+    assert (A.nL.iloc[0], A.nR.iloc[0], B.nL.iloc[0], B.nR.iloc[0]) == (43, 50, 44, 49)
+    assert A.right.to_dict() == {"rule": 49, "regional_z": 60, "regional_z_cal": 12, "regional_z_flow": 64, "voxel_mass": 57, "perfz": 55, "hipp_volume": 62, "hipp_volume_cal": 24, "sequential": 67}
+    assert ((B.right - A.right) == 1).all() and (B.called == A.called).all() and (B.balanced_accuracy - A.balanced_accuracy).between(0, 0.02).all()
+    S = pd.read_csv(ROOT / "external_chalfont/metadata/subjects.csv").set_index("id")
+    assert S.ez_side["D062"] == "R"       # not edited: a change of the reference is the clinical team's decision
+
+
+def test_region_words_name_regions_and_lobe_words_do_not():
+    """Region-level reference from the record: structures map to region pairs of the 37, lobe words give no reference."""
+    pz = _load_script("pz2", "scripts/audit/perfusion_z_lateralization.py")
+    assert pz.words_to_pairs("Mesial temporal") == ["amygdala", "hippocampus"] and pz.words_to_pairs("Frontal (SFG/MFG)") == ["ctx27", "ctx28", "ctx3"]
+    assert pz.words_to_pairs("Precentral") == ["ctx24"] and pz.words_to_pairs("L post-central/parietal opercular low-grade neoplasm") == ["ctx22", "ctx31"]
+    for lobe_only in ("Temporal", "Frontal", "Posterior temporal", "?Fronto-temporal", "Posterior quadrant", "Temporo-occipital (deep)"):
+        assert pz.words_to_pairs(lobe_only) == []
+
+
+@pytest.mark.skipif(not all((Path(__file__).resolve().parents[1] / f"ez_analysis_mdt/perfz/{d}/region_localization_hits.csv").exists() for d in ("chalfont", "inhouse")),
+                    reason="needs the region-level outputs (perfusion_z_lateralization.py --regions)")
+def test_region_level_localization_counts():
+    """Region-level localization: who has a reference, the patient under label review is not scored, every hit is read
+    against the controls, and the counts are the ones in the manuscript (Table S15) and the deck."""
+    import pandas as pd
+    P = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/region_localization_per_patient.csv").set_index("id"); H = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/region_localization_hits.csv")
+    assert len(P) == 93 and P.reference.value_counts().to_dict() == {"drawn lesion": 44, "none": 29, "record": 14, "record, tentative": 6} and P.reference["D062"] == "none"
+    assert P[[c for c in P.columns if c.endswith("_top3")]].notna().all().all()          # every patient gets its three regions from every analysis
+    S = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/region_localization.csv"); A = S[S.reference == "all with a region reference"].set_index("key")
+    assert (A.n == 64).all() and (A.top1["baseline"], A.top3["share3"], A.top3["share4_z"], A.top3["report"]) == (33, 24, 21, 16)
+    assert (A.top3.drop("baseline") / 64 > A.control_top3.fillna(A.chance_top3).drop("baseline")).all()
+    assert A.top3[["report", "share3", "share3_z", "li_abs", "li_side"]].max() < A.top1["baseline"] < A.top3["hypo_pct_atrophy"]   # only the calibrated + atrophy ranking beats the prior
+    O = S[S.reference == "reference outside the hippocampus"].set_index("key"); assert O.top1["baseline"] == 0 and O.top3["share3_z"] == 14 and O.n.iloc[0] == 31
+    hits = H[(H.method != "baseline") & H.ctrl_top3.notna()]; assert hits.ctrl_top3.between(0, 0.6).all()
+    I = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/inhouse/region_localization_hits.csv"); top = I[(I.method == "li_abs") & (I.top1 == 1)]
+    assert I.id.nunique() == 11 and sorted(top.id) == ["P025", "P026"]
+
+
+@pytest.mark.skipif(not (Path(__file__).resolve().parents[1] / "ez_analysis_mdt/perfz/chalfont/region_localization_diagnosis.csv").exists(),
+                    reason="needs the region-level outputs (perfusion_z_lateralization.py --regions)")
+def test_calibrated_region_ranking_fixes_and_holds_out():
+    """The three causes of the region-level misses and the calibrated ranking chosen on the drawn lesions:
+    the thalamus is never a candidate focus, the controls' first region is spread out (calibration), and the gain holds
+    on the record references, which did not inform the choice."""
+    import pandas as pd
+    D = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/region_localization_diagnosis.csv")
+    assert (len(D), int(D.reference_beyond_control_95.sum()), int(D.outranked_by_thalamus.sum())) == (64, 17, 22)
+    CF = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/region_localization_control_first.csv").set_index("method")
+    assert CF.most_frequent_first["share3_z"] == "transv.temp" and CF.its_share["hypo_pct"] < CF.its_share["share3_z"] / 2
+    P = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/region_localization_per_patient.csv")
+    assert not P.hypo_pct_top3.str.contains("Thalamus").any() and P.hypo_pct_detail.str.contains("control percentile").all()
+    S = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/region_localization.csv").set_index(["reference", "key"])
+    top3 = lambda t, k: int(S.top3[(t, k)])
+    assert (top3("all with a region reference", "hypo_pct"), top3("all with a region reference", "hypo_pct_atrophy"), top3("all with a region reference", "hypohyper_pct")) == (33, 39, 25)
+    assert (top3("development (drawn lesions)", "hypo_pct"), top3("test (record references)", "hypo_pct")) == (23, 10)
+    assert top3("test (record references)", "hypo_pct") > top3("test (record references)", "share3_z") and S.p_top3[("test (record references)", "hypo_pct")] < 0.01
+    I = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/inhouse/region_localization.csv").set_index(["reference", "key"])
+    assert int(I.top3[("all with a region reference", "hypo_pct")]) == 2 and 0 < I.control_top3[("all with a region reference", "hypo_pct")] < 0.4   # in-house controls now included
+
+
+@pytest.mark.skipif(not all((Path(__file__).resolve().parents[1] / f"ez_analysis_mdt/perfz/{d}/region_ranking_report.csv").exists() for d in ("inhouse", "chalfont")),
+                    reason="needs region_ranking_report.csv (perfusion_z_lateralization.py --regions)")
+def test_clinical_report_carries_label_free_region_ranking():
+    """The surgeon report names regions with the calibrated ranking for both sides, for every patient with maps
+    (bilateral and unclear included), without the thalamus and without using the reference side."""
+    import importlib.util
+    import pandas as pd
+    for d, n in (("inhouse", 17), ("chalfont", 99)):
+        R = pd.read_csv(ROOT / f"ez_analysis_mdt/perfz/{d}/region_ranking_report.csv")
+        assert R.id.nunique() == n and set(R.side) == {"L", "R"} and (R.region != "Thalamus").all()
+        assert R.groupby(["id", "side", "method"]).size().eq(3).all() and R.evidence.isin(["hypo", "hyper", "atrophy beyond controls"]).all()
+    spec = importlib.util.spec_from_file_location("ci06", ROOT / "06_clinical_interpretation.py"); ci = importlib.util.module_from_spec(spec); spec.loader.exec_module(ci)
+    rr = ci.ClinicalInterpreter("P019")._region_ranking()                    # a bilateral patient: no label needed
+    assert set(rr["hypo_pct"]) == {"L", "R"} and all(len(v) == 3 for v in rr["hypo_pct"].values())
+
+
+def test_cross_cohort_method_comparison():
+    """scripts/v2/multimetric_comparison.py --cross: what each cohort can show and which methods exceed the baseline."""
+    out = ROOT / "ez_analysis_mdt/v2/cross_cohort"
+    if not (out / "methods.csv").exists():
+        pytest.skip("run python scripts/v2/multimetric_comparison.py --cross")
+    import pandas as pd
+    C = pd.read_csv(out / "cohorts.csv").set_index("cohort")
+    assert C.loc["inhouse", "n_unilateral"] == 13 and C.loc["chalfont", "n_unilateral"] == 93
+    assert C.loc["inhouse", "right_needed_p05"].startswith("12/13") and C.loc["chalfont", "right_needed_p05"].startswith("59/93")
+    assert C.loc["chalfont", "control_sd_ai_gm_median_pct"] < 0.6 * C.loc["inhouse", "control_sd_ai_gm_median_pct"]
+    M = pd.read_csv(out / "methods.csv").set_index("method")
+    assert M.loc["sequential", "chalfont_right"] == 67 and M.loc["rule", "chalfont_right"] == 49 and M.loc["rule", "inhouse_right"] == 7
+    above = set(M.index[M.beats_majority_baseline_in.fillna("").str.contains("chalfont")])
+    assert above == {"sequential", "regional_z_flow", "hipp_volume", "regional_z"}
+    assert not M.beats_majority_baseline_in.fillna("").str.contains("inhouse").any()      # n = 13: 12 correct needed
+    both = M[M.inhouse_status.eq("evaluated") & M.chalfont_status.eq("evaluated")]
+    assert set(both.index[both.cohort_difference != "no detectable difference"]) == {"regional_z_cal"}
+
+
+def test_region_atlas_topography():
+    """perfusion_z_lateralization.py --atlas: where hypoperfusion beyond controls is ipsilateral (external cohort)."""
+    f = ROOT / "ez_analysis_mdt/perfz/chalfont/region_atlas.csv"
+    if not f.exists():
+        pytest.skip("run python scripts/audit/perfusion_z_lateralization.py --dataset chalfont --atlas")
+    import pandas as pd
+    A = pd.read_csv(f); a = A[A.stratum == "all"].set_index("region")
+    assert (a.n == 93).all() and len(a) == 37
+    sig = set(a.index[(a.p_mcnemar_hypo < 0.05) & (a.excess_hypo_pct > 0)])
+    assert sig == {"insula", "Hippocampus", "entorhinal", "med.orbitofr"}
+    assert a.at["Thalamus", "p_mcnemar_hypo"] > 0.05 and a.at["Thalamus", "contra_hypo_pct"] > 2 * a.at["Thalamus", "control_hypo_pct"]
+    assert a.at["Hippocampus", "lesions_in_region"] == 28 and a.control_hypo_pct.between(4, 9).all()
+    hs = A[(A.stratum == "HS")].set_index("region")
+    assert hs.at["Hippocampus", "ipsi_hypo_pct"] == 28.0 and hs.at["Hippocampus", "contra_hypo_pct"] == 4.0

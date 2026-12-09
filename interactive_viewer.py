@@ -70,7 +70,8 @@ The same all-layer view runs without the menu (dataset taken from the ID):
   python interactive_viewer.py --subject D002 --print       # FSLeyes command only
   python interactive_viewer.py --subject P016 --at 60 150 90
   python interactive_viewer.py --dataset chalfont --all     # PNG for every patient
-PNGs: visual_analysis/subject_views/<dataset>/<ID>.png.
+  python interactive_viewer.py --subject P016 --tour        # every menu option: terminal text + FSLeyes screenshots
+PNGs: visual_analysis/subject_views/<dataset>/<ID>.png; tours: visual_analysis/viewer_tour/<ID>/.
 """
 
 import argparse
@@ -78,6 +79,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 import time
 import tempfile
@@ -365,6 +367,7 @@ class AllLayersView:
                                           for s in ("significant_clusters", "lateralized_significant"))
                               if p.exists()), None),     # both pair members; older runs: higher member only
             "atlas": self.base / atlas if atlas else None,
+            "lesion": self.base / "external_chalfont/lesions_sym" / f"{subject_id}_lesion_sym.nii.gz",   # 46 Chalfont patients only
         }
         self.files = {k: (v if v is not None and Path(v).exists() else None) for k, v in files.items()}
         if self.files["t1"] is None:
@@ -386,7 +389,7 @@ class AllLayersView:
                 f"rule {call}  top {i.get('top_lobe', '-')}  peak |zAI| {i.get('peak_zai', '-')}")
 
     def missing(self):
-        return [k for k, f in self.files.items() if f is None]
+        return [k for k, f in self.files.items() if f is None and k != "lesion"]   # a drawn lesion exists for 46 Chalfont patients only
 
     def peak_voxel(self):
         """Voxel of the largest |value| in the clinical map, else in zAI, else the template centre."""
@@ -425,6 +428,8 @@ class AllLayersView:
             cmd += [f["zai"], *signed, "-dr", "1.96", "6", "-n", "#4 zAI (|zAI| >= 1.96)", "-d"]
         if f["clinical"]:
             cmd += [f["clinical"], *signed, "-dr", "3", "8", "-n", "clinical zAI clusters, both members (|zAI| >= 3)"]
+        if f.get("lesion"):                   # hand-drawn lesion in template space (Chalfont, perfusion_z_lateralization.py --lesions)
+            cmd += [f["lesion"], "-ot", "mask", "-mc", "0", "1", "0", "-o", "-w", "2", "-n", "drawn lesion (reference, outline)"]
         return cmd
 
     def open_fsleyes(self, voxel):
@@ -553,8 +558,13 @@ def all_layer_patient_ids(dataset, base=BASE_DIR):
 
 
 def open_file(path):
-    """Open a file in VS Code when `code` is on PATH, else with the desktop default."""
+    """Open a file in VS Code when `code` is on PATH, else with the desktop default.
+    Under --tour (ASYM_VIEWER_OPEN_LOG set) the path is recorded instead of opened."""
     import shutil
+    if os.environ.get("ASYM_VIEWER_OPEN_LOG"):
+        with open(os.environ["ASYM_VIEWER_OPEN_LOG"], "a") as fh:
+            fh.write(f"{Path(path).resolve()}\n")
+        return
     for opener in ("code", "xdg-open"):
         if shutil.which(opener):
             subprocess.Popen([opener, str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -2286,7 +2296,7 @@ MENU = [
         ("view_combined_presurgical", "Combined presurgical view (RECOMMENDED){zai}"),
     ]),
     ("Post hoc · enhanced estimator (i) and analysis #3 on its own", [
-        ("view_regional_normative", "Regional normative z_LI vs controls + calibrated call *"),
+        ("view_regional_normative", "Regional normative z_LI vs controls + calibrated call + calibrated region ranking (top 3) *"),
         ("view_zscore_clusters", "#3 hypo / hyper clusters (z beyond 1.96, >= 10 voxels) + region outlines{rawz}"),
     ]),
     ("All layers, one subject (CBF + #3 + #4 + clinical clusters, at the strongest clinical cluster)", [
@@ -2898,6 +2908,8 @@ class InteractiveOverlayViewer:
         for l, r, n in v2.PAIRS:
             if n in v2.TEMPORAL:
                 print(f"    {self._pair_name(l):28s} z_LI {z[n]:+.2f}")
+        for ln in self.region_localization_lines():
+            print(ln)
         print("=" * 70)
         lo, hi = display
         painted = paint_regions({(l, r): float(z[n]) for l, r, n in v2.PAIRS}, self.overlay_parc,
@@ -2908,7 +2920,28 @@ class InteractiveOverlayViewer:
                      notes=["z_LI = (LI - control mean) / control SD per pair (scripts/v2/analyze_v2.py); the right member "
                             "carries the opposite sign: blue = lower than its homologue relative to the controls.",
                             f"|z_LI| < {lo:g} transparent. The statistic is the mean over the set, not a regional threshold.",
-                            "Post hoc (Methods: enhanced estimators); the same controls give the calibrated threshold."])
+                            "Post hoc (Methods: enhanced estimators); the same controls give the calibrated threshold.",
+                            "Calibrated region ranking: in the table above."])
+
+    def region_localization_lines(self):
+        """Calibrated region-level localization of this patient (scripts/audit/perfusion_z_lateralization.py --regions):
+        the three regions ranked first on the reference side, each with what it shows (hypo or hyper, control percentile),
+        the reference regions when a drawn lesion or the record names them, and whether the ranking found them."""
+        f = Path(f"ez_analysis_mdt/perfz/{DATASET}/region_localization_per_patient.csv")
+        if not f.exists():
+            return [f"  Region ranking: not computed (python scripts/audit/perfusion_z_lateralization.py --dataset {DATASET} --regions)."]
+        P = _pd.read_csv(f).set_index("id")
+        if self.patient_id not in P.index:
+            return ["  Region ranking: computed for unilateral patients only."]
+        r = P.loc[self.patient_id]; ref = str(r.reference_regions) if isinstance(r.reference_regions, str) else ""
+        lines = ["", "  CALIBRATED REGION RANKING (percentile of the hypoperfused share among the controls, thalamus excluded; reference side " + str(r.truth) + ")"]
+        for m, label in (("hypo_pct", "perfusion"), ("hypo_pct_atrophy", "perfusion + atrophy")):
+            if f"{m}_detail" in P.columns and isinstance(r.get(f"{m}_detail"), str):
+                top = str(r[f"{m}_top3"]).split(";"); hit = [t for t in top if t in ref.split(";")]
+                lines.append(f"    {label:20s} 1-3: {r[f'{m}_detail']}" + (f"   -> reference found at rank {top.index(hit[0]) + 1}" if hit else ("   -> reference not in the first three" if ref else "")))
+        lines.append(f"    reference ({r.reference}): {ref or 'none at region level (lobe only)'}")
+        lines.append("    Old naming for comparison, the report's largest clusters: " + str(r.get("report_top3", "")))
+        return lines
 
     # ------------------------------------------------------------------
     # #3 PERFUSION z vs CONTROLS (the direction rule's input; post hoc on its own)
@@ -3954,6 +3987,197 @@ class InteractiveOverlayViewer:
                 input("\nPress Enter to return to menu...")
 
 
+# ---------------------------------------------------------------------------
+# --tour: every menu option for one patient, driven through the real menu as typed at a terminal, with
+# the terminal text and a screenshot of each FSLeyes window it opens (2026-12-07, deck appendix).
+# FSLeyes runs on a nested X server (Xephyr) so the desktop is untouched; the screenshots are the
+# unmodified windows (ImageMagick `import -window`). Outputs per option in <out>/<ID>/:
+#   NN_<option>.txt (terminal text), NN_<option>_terminal.png, NN_<option>_fsleyes.png, opened.txt (PNGs the
+#   option would open), index.tsv. Needs Xephyr, xwininfo and ImageMagick.
+# ---------------------------------------------------------------------------
+TOUR_DIR = BASE_DIR / "visual_analysis" / "viewer_tour"
+_MENU_PROMPT = r"Enter choice \(0-\d+, S\): $"
+
+
+def render_terminal_png(lines, path, title, cols=104, max_rows=None, px=22):
+    """Draw terminal text as a terminal window (dark background, monospace); returns (path, rows)."""
+    import textwrap
+    from PIL import Image, ImageDraw, ImageFont
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", px)
+    rows = []
+    for ln in lines:
+        rows += textwrap.wrap(ln.expandtabs(8).rstrip(), cols, drop_whitespace=False, replace_whitespace=False) or [""]
+    if max_rows and len(rows) > max_rows:
+        rows = rows[:max_rows - 1] + ["   ...  (output continues; full text in the .txt file)"]
+    cw, lh, top = font.getbbox("M")[2], int(px * 1.32), int(px * 1.9)
+    w, h = cw * cols + 2 * px, top + px // 2 + lh * len(rows) + px // 2
+    im = Image.new("RGB", (w, h), (30, 30, 30))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, w, top], fill=(54, 54, 54))
+    for k, c in enumerate([(237, 106, 94), (245, 191, 79), (98, 197, 84)]):
+        d.ellipse([px * (0.7 + 1.3 * k), top * 0.3, px * (1.5 + 1.3 * k), top * 0.3 + px * 0.8], fill=c)
+    d.text(((w - d.textlength(title, font=font)) / 2, top * 0.22), title, fill=(200, 200, 200), font=font)
+    colour = {"[+]": (120, 200, 120), "[!]": (235, 170, 80), "[*]": (110, 170, 240), "$ ": (140, 230, 140),
+              "Enter choice": (140, 230, 140), "Select patient": (140, 230, 140)}
+    y = top + px // 2
+    for r in rows:
+        fill = next((c for tag, c in colour.items() if r.lstrip().startswith(tag)), (215, 215, 215))
+        d.text((px, y), r, fill=fill, font=font)
+        y += lh
+    im.save(path)
+    return path, len(rows)
+
+
+def run_tour(subject_id, dataset, out_dir=TOUR_DIR, options=None, display=":7"):
+    """Run every menu option (or `options`) for one patient through the real menu and capture what appears."""
+    import hashlib
+    import re
+    import threading
+    for tool in ("Xephyr", "xwininfo", "import", "convert"):
+        if shutil.which(tool) is None:
+            raise SystemExit(f"--tour needs {tool} on PATH")
+    out = Path(out_dir) / subject_id
+    out.mkdir(parents=True, exist_ok=True)
+    xephyr = None
+    if subprocess.run(["xdpyinfo", "-display", display], capture_output=True).returncode != 0:
+        xephyr = subprocess.Popen(["Xephyr", display, "-screen", "1920x1080", "-ac", "-br", "-noreset"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        t0 = time.time()
+        while subprocess.run(["xdpyinfo", "-display", display], capture_output=True).returncode != 0:
+            if time.time() - t0 > 20:
+                raise SystemExit(f"Xephyr did not start on {display}")
+            time.sleep(0.3)
+    opened = out / "opened.txt"
+    opened.unlink(missing_ok=True)
+    env = dict(os.environ, DISPLAY=display, PYTHONUNBUFFERED="1", ASYM_VIEWER_OPEN_LOG=str(opened))
+    proc = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve()), "--dataset", dataset], cwd=BASE_DIR,
+                            env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, bufsize=1)
+    buf, lock = [], threading.Lock()
+
+    def reader():
+        for ch in iter(lambda: proc.stdout.read(1), ""):
+            with lock:
+                buf.append(ch)
+    threading.Thread(target=reader, daemon=True).start()
+
+    def text():
+        with lock:
+            return "".join(buf)
+
+    def wait_for(patterns, start, timeout=900):
+        t0 = time.time()
+        while time.time() - t0 < timeout and proc.poll() is None:
+            seg = text()[start:]
+            hit = next((p for p in patterns if re.search(p, seg)), None)
+            if hit:
+                return hit, seg
+            time.sleep(0.2)
+        return None, text()[start:]
+
+    def send(s):
+        proc.stdin.write(s + "\n")
+        proc.stdin.flush()
+
+    def fsleyes_pids():   # FSLeyes processes on the tour display only
+        pids = []
+        for d in Path("/proc").iterdir():
+            try:
+                if d.name.isdigit() and b"fsleyes" in (d / "cmdline").read_bytes() and \
+                        f"DISPLAY={display}\0".encode() in (d / "environ").read_bytes() + b"\0":
+                    pids.append(int(d.name))
+            except OSError:
+                pass
+        return pids
+
+    def windows():
+        tree = subprocess.run(["xwininfo", "-display", display, "-root", "-children"], capture_output=True, text=True).stdout
+        return [m.group(1) for m in re.finditer(r'(0x[0-9a-f]+) "[^"]*": \("fsleyes" "[^"]*"\)\s+(\d+)x(\d+)', tree, re.I)
+                if int(m.group(2)) > 800 and int(m.group(3)) > 500]
+
+    def capture(tag):
+        """Wait for the FSLeyes window(s), grab once the picture is drawn and two grabs agree, then close."""
+        t0 = time.time()
+        while time.time() - t0 < 60 and not windows():
+            time.sleep(0.5)
+        shots = []
+        for k, win in enumerate(windows()):
+            path, last = out / f"{tag}_fsleyes{'' if k == 0 else k + 1}.png", None
+            time.sleep(4)
+            for _ in range(60):
+                subprocess.run(["import", "-display", display, "-window", win, str(path)], check=True)
+                pix = subprocess.run(["convert", str(path), "rgb:-"], capture_output=True).stdout
+                h, mean = hashlib.md5(pix).hexdigest(), (sum(pix[::97]) / max(1, len(pix[::97]))) / 255
+                if mean > 0.15 and h == last:
+                    break
+                last = h if mean > 0.15 else None
+                time.sleep(3)
+            shots.append(path.name)
+        for pid in fsleyes_pids():
+            try:
+                os.kill(pid, 15)
+            except ProcessLookupError:
+                pass
+        t1 = time.time()
+        while fsleyes_pids() and time.time() - t1 < 15:
+            time.sleep(0.3)
+        return shots
+
+    def tidy(seg):
+        """Terminal text as the user sees it after typing a choice, minus the menu that is printed again."""
+        seg = re.split(r"\nINTERACTIVE OVERLAY VIEWER", seg)[0]
+        return re.sub(_MENU_PROMPT, "", seg).rstrip()
+
+    wait_for([r"or 0 to exit: $"], 0, 120)
+    send(subject_id)
+    _, seg = wait_for([_MENU_PROMPT], 0, 300)
+    start_txt = re.sub(r"or 0 to exit: ", f"or 0 to exit: {subject_id}", seg)
+    (out / "00_start.txt").write_text(start_txt)
+    render_terminal_png(start_txt.splitlines(), out / "00_start_terminal.png",
+                        f"python interactive_viewer.py --dataset {dataset}")
+    rows = []
+    for name, num in OPTION.items():
+        if options and num not in options and name not in options:
+            continue
+        tag, start, n_open = f"{int(num):02d}_{name}", len(text()), len(opened.read_text().splitlines()) if opened.exists() else 0
+        send(num)
+        while True:
+            hit, seg = wait_for([r"Press Enter to return to menu\.\.\.\s*$", _MENU_PROMPT, r"\[y/N\]: $",
+                                 r"default=\d+\]: $"], start)
+            if hit in (r"\[y/N\]: $", r"default=\d+\]: $"):
+                send("n" if "y/N" in hit else "")
+                continue
+            break
+        body = tidy(seg)
+        shots = capture(tag) if ("FSLeyes launched" in body or "FSLeyes started" in body) else []
+        lines = [f"Enter choice (0-{len(OPTION)}, S): {num}"] + body.splitlines()
+        (out / f"{tag}.txt").write_text("\n".join(lines) + "\n")
+        render_terminal_png(lines, out / f"{tag}_terminal.png", f"python interactive_viewer.py --dataset {dataset}")
+        new_files = opened.read_text().splitlines()[n_open:] if opened.exists() else []
+        rows.append((num, name, ";".join(shots), ";".join(new_files)))
+        print(f"  {num:>2} {name}: {len(shots)} window(s), {len(new_files)} file(s) opened")
+        if hit and hit.startswith("Press Enter"):
+            start = len(text())
+            send("")
+            wait_for([_MENU_PROMPT], start, 120)
+    send("0")
+    try:
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+    if xephyr is not None:
+        xephyr.terminate()
+    index = out / "index.tsv"     # a partial tour (given options) updates its rows and keeps the others
+    keep = {}
+    if options and index.exists():
+        keep = {ln.split("\t")[1]: ln.split("\t") for ln in index.read_text().splitlines()[1:] if ln.strip()}
+    keep.update({r[1]: list(r) for r in rows})
+    order = list(OPTION)
+    index.write_text("option\tname\tfsleyes\topened\n" + "".join("\t".join(keep[n]) + "\n" for n in order if n in keep))
+    print(f"[+] Tour of {subject_id}: {out.relative_to(BASE_DIR) if out.is_relative_to(BASE_DIR) else out}/")
+    return out
+
+
 def main():
     """Main execution function."""
     parser = argparse.ArgumentParser(
@@ -3986,9 +4210,19 @@ def main():
                           "with --subject: that patient's summary and case panel")
     cli.add_argument("--registration", action="store_true",
                      help=f"with --subject: PNG of the registration chain (menu option {OPTION['render_reg_png']}); with --all: for every patient")
+    cli.add_argument("--tour", nargs="*", metavar="OPTION",
+                     help="with --subject: run every menu option (or the given numbers / names) through the menu and save "
+                          "the terminal text and a screenshot of each FSLeyes window (nested Xephyr display) in --out "
+                          f"(default {TOUR_DIR.relative_to(BASE_DIR)}/<ID>/)")
     args = parser.parse_args()
     args.out = args.out.resolve()
     os.chdir(BASE_DIR)   # every path below is relative to the project root
+    if args.tour is not None:
+        if not args.subject:
+            parser.error("--tour needs --subject")
+        out = args.out if args.out != ALL_LAYER_PNG_DIR.resolve() else TOUR_DIR
+        run_tour(args.subject, args.dataset or dataset_of(args.subject), out_dir=out, options=args.tour or None)
+        return
     if args.misses:
         if not _HAVE_SCI:
             parser.error("numpy/nibabel/pandas needed (conda activate Asym)")
