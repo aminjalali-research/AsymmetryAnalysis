@@ -143,7 +143,11 @@ def main():
     R = pd.read_csv(v2 / "R_patients.csv"); V = pd.read_csv(v2 / "V_patients.csv"); S = pd.read_csv(v2 / "summary.csv").set_index("statistic")
     lR = pd.read_csv(v2 / "R_loo_controls.csv"); lV = pd.read_csv(v2 / "V_loo_controls.csv")
     for src, loo, stat, label in [(R, lR, "R_temporal", "regional temporal z"), (R, lR, "R_mesial", "regional mesial z"),
-                                  (R, lR, "R_all37", "regional all-37 z"), (V, lV, "V_all_t2", "smoothed voxel z-mass (t=2)")]:
+                                  (R, lR, "R_all37", "regional all-37 z"), (V, lV, "V_all_t2", "smoothed voxel z-mass (t=2)"),
+                                  (R, lR, "Z_all37", "z-first all-37 index"), (R, lR, "Z_temporal", "z-first temporal index"),
+                                  (R, lR, "Z_mesial", "z-first mesial index")]:
+        if stat not in src.columns:
+            continue
         thr = float(np.nanpercentile(np.abs(loo[stat]), 95)); fp = float((np.abs(loo[stat]) >= thr).mean())   # exact, not the rounded summary.csv value
         d = src[["id", "ez", stat]].rename(columns={stat: "value"})
         d_sign = d.copy(); d_sign["call"] = np.where(d.value < 0, "L", np.where(d.value > 0, "R", "none"))   # exact 0 = no call
@@ -152,6 +156,7 @@ def main():
         rows.append(metrics(d_cal, strata, f"{label}, calibrated call (5% FP)", fp))
     # majority baseline
     base = d0.copy(); base["call"] = "L" if (base.ez == "L").sum() >= (base.ez == "R").sum() else "R"
+    base["value"] = 0.0      # a constant call has no continuous statistic: AUC 0.50 (it used to inherit the voxel rule's volume index)
     rows.append(metrics(base, strata, "always majority side", 1.0))
     T = pd.DataFrame(rows)
     for c in ["lesional", "MRI_negative", "temporal", "extratemporal", "resection_defined", "invasively_supported"]:
@@ -195,6 +200,10 @@ CROSS_METHODS = [   # key in cases.csv, label, class, what the method compares
     ("regional_z", "regional normative z_LI, temporal (sign)", "regional asymmetry vs controls", "region vs homologue, z against controls"),
     ("regional_z_cal", "regional normative z_LI, calibrated (5 % FP)", "regional asymmetry vs controls, calibrated", "as above, call only beyond the control 95th pct"),
     ("regional_z_flow", "regional normative z_LI on plain Flow (sign)", "regional asymmetry vs controls", "as above, eASL Flow map"),
+    ("zfirst", "z-first index AI_z, all 37 pairs (sign)", "regional asymmetry of z vs controls", "each side's z against controls first, then the percentile ratio"),
+    ("zfirst_cal", "z-first index, calibrated (5 % FP)", "regional asymmetry of z vs controls, calibrated", "as above, call only beyond the control 95th pct"),
+    ("zfirst_flow", "z-first index on plain Flow (sign)", "regional asymmetry of z vs controls", "as above, eASL Flow map"),
+    ("sequential_zfirst", "volume call where calibrated, else z-first index", "structural then perfusion", "atrophy first, z-first perfusion otherwise"),
     ("hipp_volume", "hippocampal volume AI, FIRST (sign)", "structural, native T1", "hippocampal volume vs homologue"),
     ("hipp_volume_cal", "hippocampal volume AI, calibrated (5 % FP)", "structural, native T1, calibrated", "as above, beyond the control 95th pct"),
     ("sequential", "volume call where calibrated, else Flow regional z", "structural then perfusion", "atrophy first, perfusion otherwise"),

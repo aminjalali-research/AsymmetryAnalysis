@@ -32,8 +32,10 @@ def load(dataset):
     Vp = pd.read_csv(v2 / "V_patients.csv"); Vc = pd.read_csv(v2 / "V_loo_controls.csv")
     Z = pd.read_csv(BASE / "ez_analysis_mdt/perfz" / dataset / "subjects.csv")
     stats = {}
-    for col, name in [("R_temporal", "regional temporal z-bar"), ("R_mesial", "regional mesial z-bar"), ("R_all37", "regional all-37 z-bar")]:
-        stats[name] = (Rp[["id", "ez", col]].rename(columns={col: "s"}), Rc[["id", col]].rename(columns={col: "s"}))
+    for col, name in [("R_temporal", "regional temporal z-bar"), ("R_mesial", "regional mesial z-bar"), ("R_all37", "regional all-37 z-bar"),
+                      ("Z_all37", "z-first regional index (all 37)")]:      # z-first index: principal regional statistic since 2026-12-09
+        if col in Rp and col in Rc:
+            stats[name] = (Rp[["id", "ez", col]].rename(columns={col: "s"}), Rc[["id", col]].rename(columns={col: "s"}))
     for col, name in [("V_all_t2", "smoothed z-mass LI (all GM)"), ("V_temporal_t2", "smoothed z-mass LI (temporal)")]:
         stats[name] = (Vp[["id", "ez", col]].rename(columns={col: "s"}), Vc[["id", col]].rename(columns={col: "s"}))
     Zp = Z[Z.kind == "patient"].copy(); Zc = Z[Z.kind == "control"].copy()

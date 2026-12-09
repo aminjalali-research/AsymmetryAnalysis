@@ -14,6 +14,19 @@ scored identically on both cohorts, at two scales, against the same-dataset cont
   diff_gm    (L - R)/GM mean of the subject       global-offset-free difference
   zdiff_raw  z_L - z_R, z per side vs controls    analysis 3 (perfusion z) turned into an asymmetry
   zdiff_gm   same on CBF/GM-mean                  analysis 3 without the global offset
+  zratio_raw (z_L - z_R)/(z_L + z_R)              z first, then the AI of the z maps (deck slide 6 proposal,
+                                                  2026-12-09); unbounded and its sign flips where z_L + z_R < 0
+  zratio_gm  same on CBF/GM-mean
+  zabs_raw   (z_L - z_R)/(|z_L| + |z_R|)          sign-safe repair of zratio, bounded [-1, 1]
+  zabs_gm    same on CBF/GM-mean
+  zphi_raw   (P_L - P_R)/(P_L + P_R), P = Phi(z)   fixed ratio: z turned into its control percentile (0..1), so the
+  zphi_gm    same on CBF/GM-mean                  denominator is always positive and the sign is that of z_L - z_R
+
+Voxel statistics: hypoperfused z-mass LI at second-level |z| >= T for T in TS (1.5, 2, 2.5; t2 is the original), and the
+signed mean of the second-level z over the left half of the scope ("mean").  --flow scores the external cohort's plain
+Flow map (v2_features/chalfont_flow).  After scoring, select_split() estimates how much of the best variant's accuracy is
+selection: the best variant is chosen on a random half of the unilateral patients (stratified by side) and scored on the
+other half, 500 times -> selection.csv.
 
 Scales: regional (ROI means, v2_features/<dataset>/<ID>_roi.json; temporal set of 10 pairs, mesial 2, all 37)
 and voxel-wise (8-mm smoothed CBF on the mirror-symmetric 2.4-mm grid, v2_features/<dataset>/<ID>.npz;
@@ -36,8 +49,25 @@ import analyze_v2 as A  # noqa: E402
 
 OUT = BASE / "ez_analysis_mdt" / "audit" / "ai_definitions"; OUT.mkdir(parents=True, exist_ok=True)
 rng = np.random.default_rng(1)
-REG_DEFS = ["ratio", "logratio", "diff", "diff_gm", "zdiff_raw", "zdiff_gm"]
-VOX_DEFS = ["ratio", "logratio", "diff", "diff_gm", "zdiff_raw", "zdiff_gm"]
+Z_FIRST = ["zdiff_raw", "zdiff_gm", "zratio_raw", "zratio_gm", "zabs_raw", "zabs_gm", "zphi_raw", "zphi_gm"]
+TS = (1.5, 2.0, 2.5)
+REG_DEFS = ["ratio", "logratio", "diff", "diff_gm"] + Z_FIRST
+VOX_DEFS = ["ratio", "logratio", "diff", "diff_gm"] + Z_FIRST
+
+
+def z_asym(kind, zL, zR):
+    """Left-right asymmetry of two perfusion z values (arrays or Series): difference, literal ratio, sign-safe ratio."""
+    if kind.startswith("zdiff"):
+        return zL - zR
+    if kind.startswith("zphi"):
+        from scipy.stats import norm
+        pL, pR = norm.cdf(zL), norm.cdf(zR)
+        out = (pL - pR) / (pL + pR)
+        return pd.Series(out, index=zL.index) if isinstance(zL, pd.Series) else out
+    den = (zL + zR) if kind.startswith("zratio") else (abs(zL) + abs(zR))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = (zL - zR) / den
+    return out.where(np.isfinite(out)) if isinstance(out, pd.Series) else np.where(np.isfinite(out), out, np.nan)
 T = 2.0
 
 
@@ -119,10 +149,10 @@ def regional(cfg, feat, gt, patients, pband, bands, ctrl_ids, rows, per_subject,
         """asymmetry value vector (one per pair) for subject sid; controls LOO where a z is involved."""
         if kind in ("ratio", "ratio200", "logratio", "diff", "diff_gm"):
             return pd.Series(pair_values(roi[sid], kind))
-        side = "raw" if kind == "zdiff_raw" else "gm"
+        side = "gm" if kind.endswith("_gm") else "raw"
         L = pd.Series(pair_values(roi[sid], f"L_{side}")); R = pd.Series(pair_values(roi[sid], f"R_{side}"))
         zL = A.zscore_frame(frames[f"L_{side}"][b], L, loo_index=loo); zR = A.zscore_frame(frames[f"R_{side}"][b], R, loo_index=loo)
-        return zL - zR
+        return z_asym(kind, zL, zR)
 
     for kind in REG_DEFS + ["ratio200"]:
         ctl_first = {b: pd.DataFrame([first_level(kind, c, b, c) for c in ctrl_ids[b]], index=ctrl_ids[b]) for b in bands}
@@ -196,19 +226,22 @@ def voxel(cfg, feat, gt, patients, pband, bands, ctrl_ids, rows, per_subject, id
         elif kind == "logratio": out[v] = np.log(L[v] / R[v])
         elif kind == "diff": out[v] = L[v] - R[v]
         elif kind == "diff_gm": out[v] = (L[v] - R[v]) / gm[s]
-        elif kind in ("zdiff_raw", "zdiff_gm"):
-            acc = perf_acc[b] if kind == "zdiff_raw" else perfgm_acc[b]
-            x = L if kind == "zdiff_raw" else L / gm[s]
+        elif kind in Z_FIRST:
+            raw = not kind.endswith("_gm")
+            acc = perf_acc[b] if raw else perfgm_acc[b]
+            x = L if raw else L / gm[s]
             zp, g = acc.z(x, L > 0, loo=loo); zp[~g] = 0.0
-            d = zp - np.flip(zp, 0); vv = v & g & np.flip(g, 0); out[vv] = d[vv]; return out, vv
+            d = z_asym(kind, zp, np.flip(zp, 0)); vv = v & g & np.flip(g, 0) & np.isfinite(d); out[vv] = d[vv]; return out, vv
         return out, v
 
     def stat_of(z, good, b):
         row = {}
         for nm, sc in (("temporal", tscope[b]), ("all", scope[b])):
             m = good & sc
-            hl = float(np.abs(z[m & left & (z <= -T)]).sum()); hr = float(np.abs(z[m & right & (z <= -T)]).sum())
-            row[nm] = (hr - hl) / (hl + hr) if (hl + hr) > 0 else 0.0
+            for t_ in TS:
+                hl = float(np.abs(z[m & left & (z <= -t_)]).sum()); hr = float(np.abs(z[m & right & (z <= -t_)]).sum())
+                row[f"{nm}_t{t_:g}"] = (hr - hl) / (hl + hr) if (hl + hr) > 0 else 0.0
+            row[f"{nm}_mean"] = float(np.mean(z[m & left])) if (m & left).any() else 0.0   # antisymmetric map: left half
         return row
 
     for kind in VOX_DEFS + ["ratio200"]:
@@ -217,7 +250,8 @@ def voxel(cfg, feat, gt, patients, pband, bands, ctrl_ids, rows, per_subject, id
         for b in bands:
             for c in ctrl_ids[b]:
                 a, v = asym(kind, c, b, loo=True); amaps[c] = (a, v); acc[b].add(a, v)
-        stat_c, stat_p = {"temporal": [], "all": []}, {"temporal": [], "all": []}
+        keys = [f"{nm}_{s}" for nm in ("temporal", "all") for s in [f"t{t_:g}" for t_ in TS] + ["mean"]]
+        stat_c, stat_p = {k: [] for k in keys}, {k: [] for k in keys}
         zstore = {}
         for b in bands:
             for c in ctrl_ids[b]:
@@ -231,17 +265,44 @@ def voxel(cfg, feat, gt, patients, pband, bands, ctrl_ids, rows, per_subject, id
             continue
         if kind == "ratio":
             identity["_vox_ratio_z"] = zstore
-        for k in ("temporal", "all"):
+        for k in keys:
             pat = pd.DataFrame(stat_p[k], columns=["id", "value"]); ctl = pd.DataFrame(stat_c[k], columns=["id", "value"])
-            rows.append(score(kind, cfg.name, f"voxel8mm_{k}_t{T:g}", pat, ctl, gt))
-            for _, r in pat.iterrows(): per_subject.append(dict(dataset=cfg.name, id=r.id, role="patient", scale=f"voxel8mm_{k}", definition=kind, value=r.value))
-            for _, r in ctl.iterrows(): per_subject.append(dict(dataset=cfg.name, id=r.id, role="loo_control", scale=f"voxel8mm_{k}", definition=kind, value=r.value))
+            rows.append(score(kind, cfg.name, f"voxel8mm_{k}", pat, ctl, gt))
+            sc = f"voxel8mm_{k.split('_')[0]}" if k.endswith(f"_t{T:g}") else f"voxel8mm_{k}"   # t2 keeps its old name
+            for _, r in pat.iterrows(): per_subject.append(dict(dataset=cfg.name, id=r.id, role="patient", scale=sc, definition=kind, value=r.value))
+            for _, r in ctl.iterrows(): per_subject.append(dict(dataset=cfg.name, id=r.id, role="loo_control", scale=sc, definition=kind, value=r.value))
 
 
 # ----------------------------------------------------------------------------- driver
-def run(dataset, rows, identity_all):
+def select_split(dataset, n_rep=500, families=None):
+    """Selection-corrected accuracy: choose the variant with the best balanced sign accuracy on a random half of the
+    unilateral patients (stratified by side), score it on the other half.  families: definitions allowed (None = all)."""
+    P = pd.read_csv(OUT / f"per_subject_{dataset}.csv"); P = P[P.role == "patient"]
+    cfg = dataset_config.configure("chalfont" if dataset.startswith("chalfont") else dataset, perf_variant="tc", band_policy=None)
+    gt = cfg.ground_truth(); P = P[P.id.map(lambda i: gt.get(i, {}).get("ez") in ("L", "R"))]
+    if families is not None: P = P[P.definition.isin(families)]
+    W = P.pivot_table(index="id", columns=["scale", "definition"], values="value")
+    ez = np.array([gt[i]["ez"] for i in W.index]); C = (np.where(W.values < 0, "L", "R") == ez[:, None]) & np.isfinite(W.values)
+    def bal(rows):
+        l, r = rows & (ez == "L"), rows & (ez == "R")
+        return 0.5 * (C[l].mean(0) + C[r].mean(0))
+    rr = np.random.default_rng(7); iL, iR = np.flatnonzero(ez == "L"), np.flatnonzero(ez == "R"); out = []
+    for _ in range(n_rep):
+        a = np.zeros(len(ez), bool); a[rr.choice(iL, len(iL) // 2, replace=False)] = True; a[rr.choice(iR, len(iR) // 2, replace=False)] = True
+        ba, bb = bal(a), bal(~a); j = int(np.argmax(ba))
+        out.append((ba[j], bb[j], "/".join(W.columns[j])))
+    O = pd.DataFrame(out, columns=["train_best", "test_of_best", "variant"])
+    full = bal(np.ones(len(ez), bool)); jb = int(np.argmax(full))
+    return dict(dataset=dataset, families="all" if families is None else "+".join(families), n_variants=W.shape[1], n=len(ez),
+                best_variant_full="/".join(W.columns[jb]), best_balanced_full=round(float(full[jb]), 3),
+                train_best_mean=round(float(O.train_best.mean()), 3), heldout_of_best_mean=round(float(O.test_of_best.mean()), 3),
+                heldout_ci=f"{O.test_of_best.quantile(0.025):.2f}-{O.test_of_best.quantile(0.975):.2f}",
+                most_chosen=O.variant.value_counts().index[0], most_chosen_share=round(float(O.variant.value_counts().iloc[0] / n_rep), 2))
+
+
+def run(dataset, rows, identity_all, flow=False):
     cfg = dataset_config.configure(dataset, perf_variant="tc", band_policy=None)
-    feat = BASE / "v2_features" / cfg.name
+    feat = BASE / "v2_features" / (cfg.name + ("_flow" if flow else ""))
     gt = cfg.ground_truth()
     patients = [p for p in cfg.patient_ids() if (feat / f"{p}.npz").exists()]
     bands = [g for g in cfg.available_groups() if len(cfg.control_ids(g)) >= 10]
@@ -267,21 +328,69 @@ def run(dataset, rows, identity_all):
     print("  regional done", flush=True)
     voxel(cfg, feat, gt, patients, pband, bands, ctrl_ids, rows, per_subject, identity)
     print("  voxel done", flush=True)
-    pd.DataFrame(per_subject).to_csv(OUT / f"per_subject_{cfg.name}.csv", index=False)
-    identity_all[cfg.name] = {k: v for k, v in identity.items() if not k.startswith("_")}
+    name = cfg.name + ("_flow" if flow else "")
+    for r in rows:
+        if r["dataset"] == cfg.name and flow: r["dataset"] = name
+    for r in per_subject: r["dataset"] = name
+    pd.DataFrame(per_subject).to_csv(OUT / f"per_subject_{name}.csv", index=False)
+    identity_all[name] = {k: v for k, v in identity.items() if not k.startswith("_")}
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--dataset", default="both"); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--dataset", default="both")
+    ap.add_argument("--flow", action="store_true", help="external cohort, plain Flow map features")
+    ap.add_argument("--select-only", action="store_true", help="only the split-half selection on existing per_subject files")
+    a = ap.parse_args()
+    if a.select_only:
+        return selection()
     rows, identity = [], {}
     for ds in (["chalfont", "inhouse"] if a.dataset == "both" else [a.dataset]):
-        run(ds, rows, identity)
-    S = pd.DataFrame(rows); S.to_csv(OUT / "summary.csv", index=False)
-    json.dump(identity, open(OUT / "identity_check.json", "w"), indent=1)
+        run(ds, rows, identity, flow=a.flow and ds == "chalfont")
+    S = pd.DataFrame(rows)
+    if (OUT / "summary.csv").exists():  # keep the other dataset's rows (a one-dataset run used to drop them)
+        old = pd.read_csv(OUT / "summary.csv"); S = pd.concat([old[~old.dataset.isin(S.dataset)], S], ignore_index=True)
+    S.to_csv(OUT / "summary.csv", index=False)
+    old = json.load(open(OUT / "identity_check.json")) if (OUT / "identity_check.json").exists() else {}
+    old.update(identity); json.dump(old, open(OUT / "identity_check.json", "w"), indent=1)
     pd.set_option("display.width", 250); pd.set_option("display.max_rows", 500)
     print("\nidentity check (z with x200 vs x1):", identity)
     cols = ["dataset", "scale", "definition", "n", "sign_agree", "balanced", "n_called", "called_correct", "control_fp", "det_auc", "best_min_sens_spec"]
     print(S[cols].to_string(index=False))
+
+
+def paired(dataset, a, b):
+    """Exact McNemar on the sign calls of two (scale, definition) variants for the same unilateral patients."""
+    from scipy.stats import binomtest
+    P = pd.read_csv(OUT / f"per_subject_{dataset}.csv"); P = P[P.role == "patient"]
+    cfg = dataset_config.configure("chalfont" if dataset.startswith("chalfont") else dataset, perf_variant="tc", band_policy=None); gt = cfg.ground_truth()
+    def ok(v):
+        s = P[(P.scale == v[0]) & (P.definition == v[1])].set_index("id").value
+        s = s[[gt.get(i, {}).get("ez") in ("L", "R") for i in s.index]]
+        return pd.Series(np.where(s < 0, "L", "R") == np.array([gt[i]["ez"] for i in s.index]), index=s.index)
+    A_, B_ = ok(a), ok(b); j = A_.index.intersection(B_.index); A_, B_ = A_[j], B_[j]
+    n10, n01 = int((A_ & ~B_).sum()), int((~A_ & B_).sum())
+    p = binomtest(n10, n10 + n01, 0.5).pvalue if n10 + n01 else 1.0
+    return dict(dataset=dataset, a="/".join(a), b="/".join(b), n=len(j), a_correct=int(A_.sum()), b_correct=int(B_.sum()),
+                a_only=n10, b_only=n01, p_mcnemar=round(float(p), 3))
+
+
+def selection():
+    fam = {"z-first": [d for d in Z_FIRST], "CBF-first": ["ratio", "logratio", "diff", "diff_gm"], "all": None}
+    rows = []
+    for ds in ("chalfont", "chalfont_flow", "inhouse"):
+        if (OUT / f"per_subject_{ds}.csv").exists():
+            for nm, f in fam.items():
+                r = select_split(ds, families=f); r["families"] = nm; rows.append(r)
+    S = pd.DataFrame(rows); S.to_csv(OUT / "selection.csv", index=False)
+    pd.set_option("display.width", 250); print(S.to_string(index=False))
+    best = ("regional_all37", "zphi_raw")
+    pr = [paired(ds, best, ref) for ds in ("chalfont", "chalfont_flow", "inhouse") if (OUT / f"per_subject_{ds}.csv").exists()
+          for ref in (("regional_temporal", "ratio"), ("regional_all37", "ratio"), ("regional_all37", "zdiff_raw"))]
+    # the same order of operations per voxel (8-mm maps, hypoperfused z-mass at |z| >= 2 in the 37-pair scope)
+    pr += [paired(ds, ("voxel8mm_all", "zphi_raw"), ("voxel8mm_all", "ratio")) for ds in ("chalfont", "chalfont_flow", "inhouse")
+           if (OUT / f"per_subject_{ds}.csv").exists()]
+    pr = pd.DataFrame(pr); pr.to_csv(OUT / "paired.csv", index=False); print(pr.to_string(index=False))
+    return S
 
 
 if __name__ == "__main__":

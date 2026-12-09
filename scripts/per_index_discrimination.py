@@ -158,6 +158,14 @@ def evaluate_configuration(output_csv: Path) -> None:
         scores_oriented = -scores if flipped else scores
         auc = max(auc_native, auc_flipped) if not np.isnan(auc_native) else float("nan")
 
+        # stratified bootstrap of the oriented AUC: same resampling scheme, seed and number of draws as
+        # scripts/aggregation_separability.py, so the per-index and per-aggregation intervals are comparable
+        _rng = np.random.default_rng(20260714)
+        _iL, _iR = np.flatnonzero(y_true == 1), np.flatnonzero(y_true == 0)
+        _bi = np.concatenate([_rng.choice(_iL, (10000, len(_iL)), replace=True), _rng.choice(_iR, (10000, len(_iR)), replace=True)], axis=1)
+        _ba = np.array([roc_auc_score(y_true[i], scores_oriented[i]) for i in _bi]) if not np.isnan(auc) else np.array([np.nan])
+        auc_lo, auc_hi = float(np.nanpercentile(_ba, 2.5)), float(np.nanpercentile(_ba, 97.5))
+
         thr = youden_optimal_threshold(y_true, scores_oriented)
         sens, spec, ppv, npv, acc, correct, total = confusion(y_true, scores_oriented, thr)
         n_left = int(y_true.sum())
@@ -168,6 +176,8 @@ def evaluate_configuration(output_csv: Path) -> None:
                 "index": col,
                 "n_patients": len(pids),
                 "auc": auc,
+                "auc_ci_low": auc_lo,
+                "auc_ci_high": auc_hi,
                 "sensitivity": sens,
                 "specificity": spec,
                 "min_sens_spec": min(sens, spec),          # the weaker side: the ranking criterion

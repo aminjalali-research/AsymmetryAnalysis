@@ -12,6 +12,14 @@ leave-one-out (LOO) controls so that the false-positive call rate is known:
      Direction (offset-free): per-side CBF normalised by the subject's GM mean, z vs
      controls; the deviating side is the one with the larger |z| in the mesial set.
 
+  Z  z first, then the asymmetry index (2026-12-09).  Each side's regional CBF is z-scored against the
+     controls first (z_L, z_R; LOO for controls), turned into its control percentile P = Phi(z) in (0, 1),
+     and the index is AI_z = (P_L - P_R)/(P_L + P_R).  The percentile step keeps the denominator
+     positive: the literal (z_L - z_R)/(z_L + z_R) inverts its sign wherever z_L + z_R < 0 and scores
+     below the majority baseline (scripts/audit/ai_definitions.py, audit section 19).  AI_z is z-scored
+     against the controls' AI_z like LI, and averaged over the same three region sets
+     (Z_mesial, Z_temporal, Z_all37).  Negative = left lower -> predict L.
+
   V  Smoothed voxel-wise normative AI.  AI from 8-mm-smoothed CBF on the 2.4-mm
      mirror-symmetric grid; z vs controls (Welford, LOO for controls); scope = symmetrised
      37-ROI gray matter.  Hypoperfusion mass per hemisphere at |z| >= t:
@@ -105,6 +113,27 @@ def rel_side_vector(roi):
             m = roi[str(lab)]["mean"]
             out[f"{n}_{side}"] = m / g if (m and g) else np.nan
     return out
+
+
+def side_vector(roi):
+    """Raw regional CBF per side ({pair}_L, {pair}_R), the input of the z-first index."""
+    out = {}
+    for l, r, n in PAIRS:
+        for lab, side in ((l, "L"), (r, "R")):
+            m = roi[str(lab)]["mean"]
+            out[f"{n}_{side}"] = m if (m and m > 0) else np.nan
+    return out
+
+
+def z_first_index(ctrl_side: pd.DataFrame, x: pd.Series, loo_index=None):
+    """AI_z per region pair: z of each side against the controls, P = Phi(z), (P_L - P_R)/(P_L + P_R)."""
+    from scipy.stats import norm
+    z = zscore_frame(ctrl_side, x, loo_index=loo_index)
+    out = {}
+    for _, _, n in PAIRS:
+        pl, pr = norm.cdf(z[f"{n}_L"]), norm.cdf(z[f"{n}_R"])
+        out[n] = (pl - pr) / (pl + pr) if np.isfinite(pl) and np.isfinite(pr) and (pl + pr) > 0 else np.nan
+    return pd.Series(out)
 
 
 def zscore_frame(ctrl: pd.DataFrame, x: pd.Series, loo_index=None):
@@ -214,6 +243,10 @@ def main():
     ctrl_rel = {b: pd.DataFrame([rel_side_vector(load_roi(feat, c)) for c in ctrl_ids[b]], index=ctrl_ids[b]) for b in bands}
     sd_tab = pd.DataFrame({b: 100 * ctrl_li[b].std() for b in bands}); sd_tab.to_csv(out / "R_control_LI_sd_percent.csv")
     stats_R = {"R_mesial": MESIAL, "R_temporal": TEMPORAL, "R_all37": [n for _, _, n in PAIRS]}
+    # z first, then the asymmetry index: per-side z, percentile ratio, second z against the controls' index
+    ctrl_side = {b: pd.DataFrame([side_vector(load_roi(feat, c)) for c in ctrl_ids[b]], index=ctrl_ids[b]) for b in bands}
+    ctrl_zai = {b: pd.DataFrame([z_first_index(ctrl_side[b], ctrl_side[b].loc[c], loo_index=c) for c in ctrl_ids[b]], index=ctrl_ids[b]) for b in bands}
+    stats_Z = {"Z" + k[1:]: s for k, s in stats_R.items()}
     # global offset (2026-11-04): subject GM-mean CBF z-scored against the band's controls, reported next to the direction class
     ctrl_gm = {b: pd.Series({c: load_roi(feat, c)["gm_mean"] for c in ctrl_ids[b]}, dtype=float) for b in bands}
     # LOO controls
@@ -225,6 +258,9 @@ def main():
             row = {"id": c, "band": b}
             for k, s in stats_R.items():
                 row[k] = float(np.nanmean([z[n] for n in s]))
+            zz = zscore_frame(ctrl_zai[b], ctrl_zai[b].loc[c], loo_index=c)
+            for k, s in stats_Z.items():
+                row[k] = float(np.nanmean([zz[n] for n in s]))
             row["R_mesial_dev"] = float(np.nanmean([zr[f"{n}_L"] for n in MESIAL]) - np.nanmean([zr[f"{n}_R"] for n in MESIAL]))
             o = ctrl_gm[b].drop(index=c); row["global_offset_z"] = float((ctrl_gm[b][c] - o.mean()) / o.std(ddof=1))
             loo_rows.append(row)
@@ -236,6 +272,9 @@ def main():
         row = {"id": p, "band": b, "ez": gt.get(p, {}).get("ez")}
         for k, s in stats_R.items():
             row[k] = float(np.nanmean([z[n] for n in s]))
+        zz = zscore_frame(ctrl_zai[b], z_first_index(ctrl_side[b], pd.Series(side_vector(load_roi(feat, p)))))
+        for k, s in stats_Z.items():
+            row[k] = float(np.nanmean([zz[n] for n in s]))
         # offset-free direction: deviating side in the mesial set from GM-normalised CBF
         zl = float(np.nanmean([zr[f"{n}_L"] for n in MESIAL])); zrr = float(np.nanmean([zr[f"{n}_R"] for n in MESIAL]))
         row["R_mesial_relz_L"], row["R_mesial_relz_R"] = zl, zrr
@@ -259,7 +298,7 @@ def main():
                   f"offset range {np.nanmin(pat_R.global_offset_z):+.2f} to {np.nanmax(pat_R.global_offset_z):+.2f}")
     except Exception as exc:  # noqa: BLE001
         print(f"offset check skipped: {exc!r}")
-    for k in list(stats_R) + ["R_mesial_dev"]:
+    for k in list(stats_R) + ["R_mesial_dev"] + list(stats_Z):
         thr = float(np.nanpercentile(np.abs(loo_R[k]), 95))
         fp = float((np.abs(loo_R[k]) >= thr).mean())
         m, t = evaluate(pat_R, k, thr, gt, k); m["control_fp_call_rate"] = round(fp, 3); m["dataset"] = cfg.name

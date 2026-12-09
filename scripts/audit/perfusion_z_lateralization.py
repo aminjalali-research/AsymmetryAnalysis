@@ -398,7 +398,9 @@ def direction_by_pathology(out):
 # Reference sides contradicted by two records that do not use ASL (the hand-drawn lesion mask and the recruitment-log text).
 # The pre-specified reference is NOT changed: the analyses keep the recorded side and this table reports what moves if it is read otherwise.
 LABEL_REVIEW = {"D062": "L"}   # recorded R ('Side' column); mask = left hippocampus, log = 'Left hippocampal atrophy and sclerosis', FIRST L 1759 vs R 2755 mm3
-SENS_METHODS = [("rule", "Primary rule (clinical tier)"), ("regional_z", "Regional normative z, temporal"), ("regional_z_cal", "  calibrated at 5 % FP"), ("regional_z_flow", "Regional normative z, flow map"),
+SENS_METHODS = [("rule", "Primary rule (clinical tier)"), ("zfirst", "Z-first regional index"), ("zfirst_cal", "  calibrated at 5 % FP"), ("zfirst_flow", "Z-first regional index, flow map"),
+                ("sequential_zfirst", "Volume where calibrated, else z-first index"),
+                ("regional_z", "Regional normative z, temporal"), ("regional_z_cal", "  calibrated at 5 % FP"), ("regional_z_flow", "Regional normative z, flow map"),
                 ("voxel_mass", "Smoothed voxel hypoperfused mass"), ("perfz", "Perfusion z (#3), hypoperfused volume"), ("hipp_volume", "Hippocampal volume asymmetry"),
                 ("hipp_volume_cal", "  calibrated at 5 % FP"), ("sequential", "Volume where calibrated, else flow z")]
 

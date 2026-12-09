@@ -495,6 +495,8 @@ def test_regional_normative_equals_v2_table(monkeypatch):
     assert len(ctrl) == 60
     assert np.isclose(zbar["mesial"], row["R_mesial"]) and np.isclose(zbar["temporal"], row["R_temporal"])
     assert np.isclose(zbar["all 37"], row["R_all37"])
+    aiz, zz, zfirst = v.z_first_statistic(base / "v2_features/inhouse")      # z-first index shown by the same option
+    assert np.isclose(zfirst, row["Z_all37"]) and len(aiz) == 37 and aiz.abs().max() <= 1
 
 
 # ---------------------------------------------------------------------------
@@ -588,8 +590,10 @@ def test_bilateral_unclear_kept_apart(monkeypatch):
     assert b.loc["P018", "rule"] == "L" and b.loc["P018", "perfz"] == "R"  # split: rule with the MRI / HD-EEG, not the stereo-EEG
     assert b.loc["P018", "sources_R"] == "interictal EEG ictal EEG invasive" and "MRI" in b.loc["P018", "sources_L"]
     # the asymmetry is no larger than healthy controls produce, as a cancelling bilateral abnormality predicts
-    assert b.loc["P020", "inside_range"] == "2/3" and b.loc[["P018", "P019", "P021"], "inside_range"].eq("3/3").all()
+    # (four statistics have a control range since the z-first index was added, 2026-12-09)
+    assert b.loc["P020", "inside_range"] == "3/4" and b.loc[["P018", "P019", "P021"], "inside_range"].eq("4/4").all()
     assert (b["regional_z_cal"] == "-").sum() == 3 and b.loc["P020", "regional_z_cal"] == "R"
+    assert (b["zfirst_cal"] == "-").all() and b.loc["P019", "zfirst"] == "R"     # the calibrated z-first index calls none of the four
 
 
 def test_chalfont_step1_is_brain_to_brain():
@@ -693,8 +697,10 @@ def test_label_sensitivity_keeps_the_recorded_reference():
     import pandas as pd
     T = pd.read_csv(ROOT / "ez_analysis_mdt/perfz/chalfont/label_sensitivity.csv"); A = T[T["labels"] == "as recorded"].set_index("key"); B = T[T["labels"] == "review applied"].set_index("key")
     assert (A.nL.iloc[0], A.nR.iloc[0], B.nL.iloc[0], B.nR.iloc[0]) == (43, 50, 44, 49)
-    assert A.right.to_dict() == {"rule": 49, "regional_z": 60, "regional_z_cal": 12, "regional_z_flow": 64, "voxel_mass": 57, "perfz": 55, "hipp_volume": 62, "hipp_volume_cal": 24, "sequential": 67}
-    assert ((B.right - A.right) == 1).all() and (B.called == A.called).all() and (B.balanced_accuracy - A.balanced_accuracy).between(0, 0.02).all()
+    assert A.right.to_dict() == {"rule": 49, "zfirst": 65, "zfirst_cal": 12, "zfirst_flow": 64, "sequential_zfirst": 67, "regional_z": 60, "regional_z_cal": 12, "regional_z_flow": 64,
+                                 "voxel_mass": 57, "perfz": 55, "hipp_volume": 62, "hipp_volume_cal": 24, "sequential": 67}
+    gain = B.right - A.right                      # the calibrated z-first call makes no call in D062, so it alone gains nothing
+    assert gain.drop("zfirst_cal").eq(1).all() and gain["zfirst_cal"] == 0 and (B.called == A.called).all() and (B.balanced_accuracy - A.balanced_accuracy).between(0, 0.02).all()
     S = pd.read_csv(ROOT / "external_chalfont/metadata/subjects.csv").set_index("id")
     assert S.ez_side["D062"] == "R"       # not edited: a change of the reference is the clinical team's decision
 
@@ -778,10 +784,11 @@ def test_cross_cohort_method_comparison():
     M = pd.read_csv(out / "methods.csv").set_index("method")
     assert M.loc["sequential", "chalfont_right"] == 67 and M.loc["rule", "chalfont_right"] == 49 and M.loc["rule", "inhouse_right"] == 7
     above = set(M.index[M.beats_majority_baseline_in.fillna("").str.contains("chalfont")])
-    assert above == {"sequential", "regional_z_flow", "hipp_volume", "regional_z"}
+    assert above == {"sequential", "sequential_zfirst", "zfirst", "zfirst_flow", "regional_z_flow", "hipp_volume", "regional_z"}
+    assert M.loc["zfirst", "chalfont_right"] == 65 and M.loc["zfirst", "inhouse_right"] == 9 and M.loc["sequential_zfirst", "chalfont_right"] == 67
     assert not M.beats_majority_baseline_in.fillna("").str.contains("inhouse").any()      # n = 13: 12 correct needed
     both = M[M.inhouse_status.eq("evaluated") & M.chalfont_status.eq("evaluated")]
-    assert set(both.index[both.cohort_difference != "no detectable difference"]) == {"regional_z_cal"}
+    assert set(both.index[both.cohort_difference != "no detectable difference"]) == {"regional_z_cal", "zfirst_cal"}   # 12/14 external vs 0/1-2 in-house calls
 
 
 def test_region_atlas_topography():
@@ -798,3 +805,63 @@ def test_region_atlas_topography():
     assert a.at["Hippocampus", "lesions_in_region"] == 28 and a.control_hypo_pct.between(4, 9).all()
     hs = A[(A.stratum == "HS")].set_index("region")
     assert hs.at["Hippocampus", "ipsi_hypo_pct"] == 28.0 and hs.at["Hippocampus", "contra_hypo_pct"] == 4.0
+
+
+def test_z_first_asymmetry_forms():
+    """ai_definitions.py: z first then AI (deck slide 6 proposal). The literal ratio of z inverts its sign where z_L + z_R < 0;
+    the z difference matches the pipeline's AI-then-z, and the native noise budget is the same either way."""
+    spec = importlib.util.spec_from_file_location("ai_definitions", ROOT / "scripts/audit/ai_definitions.py")
+    D = importlib.util.module_from_spec(spec); spec.loader.exec_module(D)
+    import numpy as np
+    r = D.z_asym("zratio_raw", np.array([-2.0, 1.0]), np.array([-0.1, -1.0]))
+    assert r[0] > 0 and np.isnan(r[1])                       # left lower, both below the mean -> reads as left higher
+    assert D.z_asym("zabs_raw", np.array([-2.0]), np.array([-0.1]))[0] < 0
+    assert D.z_asym("zdiff_raw", np.array([-2.0]), np.array([-0.1]))[0] == -1.9
+    f = ROOT / "ez_analysis_mdt/audit/ai_definitions/summary.csv"
+    if not f.exists():
+        pytest.skip("run python scripts/audit/ai_definitions.py --dataset both")
+    import pandas as pd
+    S = pd.read_csv(f).set_index(["dataset", "scale", "definition"])
+    assert {"chalfont", "inhouse"} <= set(S.index.get_level_values(0))
+    g = lambda *k: int(S.loc[k, "sign_agree"])
+    assert g("chalfont", "regional_temporal", "ratio") == 60 and g("chalfont", "regional_temporal", "zdiff_raw") == 61
+    assert g("chalfont", "regional_temporal", "zratio_raw") < 50 and g("chalfont", "regional_all37", "zratio_raw") < 50
+    assert g("chalfont", "voxel8mm_all_t2", "zratio_gm") < 45
+    # the percentile ratio keeps the ratio form with a positive denominator: sign of z_L - z_R, bounded, adopted over 37 pairs
+    zl, zr = np.array([-2.0, 1.0, 0.3]), np.array([-0.1, -1.0, 0.3]); a = D.z_asym("zphi_raw", zl, zr)
+    assert (np.sign(a) == np.sign(zl - zr)).all() and (abs(a) <= 1).all()
+    assert g("chalfont", "regional_all37", "zphi_raw") == 65 and g("inhouse", "regional_all37", "zphi_raw") == 9 and g("chalfont_flow", "regional_all37", "zphi_raw") == 64
+    P = pd.read_csv(ROOT / "ez_analysis_mdt/audit/ai_definitions/paired.csv").set_index(["dataset", "b"])
+    r = P.loc[("chalfont", "regional_temporal/ratio")]; assert (r.a_only, r.b_only) == (11, 6) and r.p_mcnemar > 0.3   # gain within the selection margin
+    # the z-first form per voxel (8-mm maps): no detectable gain over asymmetry first (overview figure, box B)
+    assert g("chalfont", "voxel8mm_all_t2", "zphi_raw") == 59 and g("chalfont", "voxel8mm_all_t2", "ratio") == 57 and g("inhouse", "voxel8mm_all_t2", "zphi_raw") == 9
+    r = P.loc[("chalfont", "voxel8mm_all/ratio")]; assert (r.a_only, r.b_only) == (4, 2) and r.p_mcnemar > 0.5
+    sel = pd.read_csv(ROOT / "ez_analysis_mdt/audit/ai_definitions/selection.csv").set_index(["dataset", "families"])
+    assert sel.loc[("chalfont", "all"), "best_variant_full"] == "regional_all37/zphi_raw" and 0.55 < sel.loc[("chalfont", "all"), "heldout_of_best_mean"] < 0.65
+    nb = ROOT / "ez_analysis_mdt/audit/ai_definitions/zfirst_noise_budget_FM_40_59.csv"
+    if nb.exists():
+        B = pd.read_csv(nb).set_index("region")
+        assert (abs(B.asym_needed_z4_pct_median / B.ai_path_needed_z4_pct - 1) < 0.05).all()   # same budget either order
+        assert (B.ratio_sign_inverted_pct > 50).all() and B.loc["GM(37ROI)", "asym_needed_z4_pct_median"] > 200
+
+
+def test_z_first_index_is_the_principal_regional_statistic():
+    """scripts/v2/analyze_v2.py: Z_all37 = per-side z against controls -> control percentile -> (P_L - P_R)/(P_L + P_R) -> z against
+    the controls' index -> mean over the 37 pairs. Counts as reported (manuscript Table 4, deck)."""
+    spec = importlib.util.spec_from_file_location("analyze_v2_z", ROOT / "scripts/v2/analyze_v2.py")
+    A = importlib.util.module_from_spec(spec); sys.modules.setdefault("analyze_v2_z", A); spec.loader.exec_module(A)
+    import numpy as np, pandas as pd
+    names = [n for _, _, n in A.PAIRS]; rng = np.random.default_rng(0)
+    ctrl = pd.DataFrame(rng.normal(50, 8, (40, 2 * len(names))), columns=[f"{n}_{s}" for n in names for s in "LR"])
+    x = ctrl.mean().copy(); x[f"{names[0]}_L"] -= 16; x[f"{names[1]}_R"] -= 16                # left lower in pair 0, right lower in pair 1
+    ai = A.z_first_index(ctrl, x)
+    assert ai[names[0]] < 0 < ai[names[1]] and (ai.abs() <= 1).all() and abs(ai[names[2]]) < 0.05
+    f = ROOT / "ez_analysis_mdt/v2/chalfont/R_patients.csv"
+    if not f.exists():
+        pytest.skip("run python scripts/v2/analyze_v2.py --dataset chalfont")
+    R = pd.read_csv(f); R = R[R.ez.isin(["L", "R"])]; call = np.where(R.Z_all37 < 0, "L", "R")
+    assert len(R) == 93 and int((call == R.ez).sum()) == 65
+    C = pd.read_csv(ROOT / "ez_analysis_mdt/v2/chalfont/R_loo_controls.csv"); thr = np.percentile(C.Z_all37.abs(), 95); called = R.Z_all37.abs() >= thr
+    assert len(C) == 66 and int(called.sum()) == 14 and int((call[called] == R.ez[called]).sum()) == 12
+    I = pd.read_csv(ROOT / "ez_analysis_mdt/v2/inhouse/R_patients.csv"); I = I[I.ez.isin(["L", "R"])]
+    assert len(I) == 13 and int((np.where(I.Z_all37 < 0, "L", "R") == I.ez).sum()) == 9

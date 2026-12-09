@@ -25,8 +25,9 @@ FD = BASE / "ez_analysis_mdt/audit/first_chalfont"
 # (2026-11-04), and writes results<suffix>.csv instead of results.csv.
 import argparse as _ap
 _a = _ap.ArgumentParser(); _a.add_argument("--v2-dir", default=str(BASE / "ez_analysis_mdt/v2/chalfont")); _a.add_argument("--tag", default="")
+_a.add_argument("--stat", default="R_temporal", help="perfusion statistic column of the v2 tables (e.g. Z_all37 = z-first index)")
 _args, _ = _a.parse_known_args()
-V2 = Path(_args.v2_dir); TAG = _args.tag
+V2 = Path(_args.v2_dir); TAG = _args.tag; STAT = _args.stat
 rng = np.random.default_rng(1)
 
 
@@ -98,8 +99,8 @@ def main():
             out.append(score("hippocampal volume AI, fixed cut-offs -0.071 / +0.061 (Ndagijimana 2026)", np.where(s_p <= -0.071, "L", np.where(s_p >= 0.061, "R", "none")), ez,
                              float(np.mean((s_c <= -0.071) | (s_c >= 0.061))), None, None, strata))
     # combination with the regional perfusion statistic
-    zt = R.reindex(pat.index)["R_temporal"].values; zc = Rc.reindex(ctl.index)["R_temporal"].values
-    summ = pd.read_csv(V2 / "summary.csv").set_index("statistic"); tz = float(summ.loc["R_temporal", "threshold"])
+    zt = R.reindex(pat.index)[STAT].values; zc = Rc.reindex(ctl.index)[STAT].values
+    summ = pd.read_csv(V2 / "summary.csv").set_index("statistic"); tz = float(summ.loc[STAT, "threshold"])
     th = float(np.nanpercentile(np.abs(ctl.hipp_ai.values), 95)); hp = pat.hipp_ai.values; hc = ctl.hipp_ai.values
     def seq(h, z):
         c1 = np.where(np.abs(h) >= th, np.where(h < 0, "L", "R"), "none"); c2 = np.where(np.abs(z) >= tz, np.where(z < 0, "L", "R"), "none")
@@ -108,6 +109,13 @@ def main():
     out.append(score("sequential: volume AI calibrated call, else regional temporal z-bar calibrated call", cp, ez, float(np.mean(cc != "none")), None, None, strata))
     cp2 = np.where(cp != "none", cp, np.where(zt < 0, "L", "R"))
     out.append(score("sequential, then sign of regional z-bar (always calls)", cp2, ez, 1.0, None, None, strata))
+    # left-versus-right AUC of the sequential rule: the selected statistic in units of its own control threshold (negative = left),
+    # stratified bootstrap with its own generator so that the detection-AUC intervals above are unchanged
+    seq_stat = np.where(np.abs(hp) >= th, hp / th, zt / tz); r2 = np.random.default_rng(2)
+    sR = seq_stat[(ez == "R") & np.isfinite(seq_stat)]; sL = seq_stat[(ez == "L") & np.isfinite(seq_stat)]
+    def _lr(a, b): return float(np.mean(a[:, None] > b[None, :]) + 0.5 * np.mean(a[:, None] == b[None, :]))
+    bs = [_lr(sR[r2.integers(0, len(sR), len(sR))], sL[r2.integers(0, len(sL), len(sL))]) for _ in range(5000)]
+    out[-1]["lateralization_auc"] = f"{_lr(sR, sL):.2f} ({np.percentile(bs, 2.5):.2f}-{np.percentile(bs, 97.5):.2f})"
     # two-feature antisymmetric logistic, leave-one-out
     from sklearn.linear_model import LogisticRegression
     X = np.column_stack([hp / np.nanstd(hc), zt / np.nanstd(zc)]); y = (ez == "L").astype(int); okx = np.isfinite(X).all(axis=1)

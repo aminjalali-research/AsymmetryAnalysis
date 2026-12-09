@@ -889,18 +889,22 @@ MISS_METHODS = [
     ("regional_z", "regional normative z, temporal mean (sign)", "reg. z"),
     ("regional_z_cal", "regional normative z, calibrated at 5 % FP", "reg. z cal."),
     ("regional_z_flow", "regional normative z on plain Flow (sign)", "reg. z Flow"),
+    ("zfirst", "z-first index (z per side, percentile ratio), all 37 pairs (sign)", "z-first"),
+    ("zfirst_cal", "z-first index, calibrated at 5 % FP", "z-first cal."),
+    ("zfirst_flow", "z-first index on plain Flow (sign)", "z-first Flow"),
     ("voxel_mass", "smoothed voxel hypoperfused mass (sign)", "vox. mass"),
     ("perfz", "#3 perfusion z: side with more hypoperfused gray matter", "#3 z"),
     ("thesis", "thesis rule: more temporal regions at |AI| >= 10 %", "thesis"),
     ("hipp_volume", "hippocampal volume AI, FSL FIRST (sign)", "hipp. vol."),
     ("hipp_volume_cal", "hippocampal volume AI, calibrated at 5 % FP", "hipp. vol. cal."),
     ("sequential", "volume call where calibrated, else Flow regional z", "vol.->Flow"),
+    ("sequential_zfirst", "volume call where calibrated, else z-first index", "vol.->z-first"),
     # the thesis's own readings of the same in-house scans (Rai 2026, Tables 12-13), made beside the presumed EZ
     ("thesis_visual", "thesis visual reading (Table 12; presumed EZ known)", "thesis visual"),
     ("thesis_roi", "thesis ROI reading (Table 12; presumed EZ known)", "thesis ROI"),
     ("thesis_voxel", "thesis voxel-wise reading (Table 13; presumed EZ known)", "thesis voxel"),
 ]
-DERIVED_METHODS = {"regional_z_cal", "hipp_volume_cal", "sequential"}   # thresholded or combined versions
+DERIVED_METHODS = {"regional_z_cal", "zfirst_cal", "hipp_volume_cal", "sequential", "sequential_zfirst"}   # thresholded or combined versions
 UNBLINDED_METHODS = {"thesis_visual", "thesis_roi", "thesis_voxel"}   # readings that knew the presumed EZ
 STRENGTH = {"Bilateral": 0, "Unclear": 0, "Weak": 1, "Moderate": 2, "Strong": 3}   # 06_ call grades
 SOURCE_SIDE = {"L": "L", "L>R": "L", "L?": "L", "R": "R", "R>L": "R", "R?": "R"}   # codes that point to one side
@@ -1276,6 +1280,13 @@ class MissAnalysis:
         c["regional_z_stat"] = R["R_temporal"].reindex(c.index)
         c["regional_z"] = c["regional_z_stat"].map(_call)
         c["regional_z_cal"] = [_call(z) if _np.isfinite(z) and abs(z) >= thr else "-" for z in c["regional_z_stat"]]
+        if "Z_all37" in R:      # z first, then the asymmetry index (analyze_v2.py, 2026-12-09)
+            thz = float(_pd.read_csv(v2 / "summary.csv").set_index("statistic").loc["Z_all37", "threshold"])
+            self.cut_zfirst = thz
+            c["zfirst_stat"] = R["Z_all37"].reindex(c.index)
+            c["zfirst"] = c["zfirst_stat"].map(_call)
+            c["zfirst_cal"] = [_call(z) if _np.isfinite(z) and abs(z) >= thz else "-" for z in c["zfirst_stat"]]
+            self.controls["zfirst"] = _loo_values(v2, "Z_all37")
         c["voxel_mass_stat"] = V["V_all_t2"].reindex(c.index)
         c["voxel_mass"] = c["voxel_mass_stat"].map(_call)
         c["global_offset_z"] = R["global_offset_z"].reindex(c.index)
@@ -1317,6 +1328,11 @@ class MissAnalysis:
             c["hipp_volume"] = c["hipp_volume_stat"].map(_call)
             c["hipp_volume_cal"] = [_call(a) if _np.isfinite(a) and abs(a) >= 0.087 else "-" for a in c["hipp_volume_stat"]]
             c["sequential"] = [v if v != "-" else f for v, f in zip(c["hipp_volume_cal"], c["regional_z_flow"])]
+            if "Z_all37" in F and "zfirst" in c:
+                c["zfirst_flow_stat"] = F["Z_all37"].reindex(c.index)
+                c["zfirst_flow"] = c["zfirst_flow_stat"].map(_call)
+                c["sequential_zfirst"] = [v if v != "-" else f for v, f in zip(c["hipp_volume_cal"], c["zfirst"])]
+                self.controls["zfirst_flow"] = _loo_values(BASE_DIR / "ez_analysis_mdt/audit/flow_variant", "Z_all37")
             self.controls.update(regional_z_flow=_loo_values(BASE_DIR / "ez_analysis_mdt/audit/flow_variant", "R_temporal"),
                                  hipp_volume=H.loc[H["group"] == "control", "hipp_ai"].to_numpy(dtype=float))
             qc = BASE_DIR / RESULTS_ROOT / "lateralization" / "eval_qc_flagged.csv"
@@ -2876,6 +2892,21 @@ class InteractiveOverlayViewer:
         sets = {"mesial": v2.MESIAL, "temporal": v2.TEMPORAL, "all 37": [n for _, _, n in v2.PAIRS]}
         return z, {k: float(_np.nanmean([z[n] for n in s])) for k, s in sets.items()}, ctrl
 
+    def z_first_statistic(self, feat):
+        """Z-first regional index (principal regional statistic, post hoc): z of each side against the band's controls,
+        P = Phi(z), AI_z = (P_L - P_R)/(P_L + P_R) per pair, z against the controls' own AI_z, mean over the 37 pairs.
+
+        The computation of scripts/v2/analyze_v2.py (side_vector, z_first_index, zscore_frame), so the mean equals the
+        Z_all37 column of ez_analysis_mdt/v2/<dataset>/R_patients.csv. Returns (AI_z per pair, its z per pair, mean)."""
+        import dataset_config
+        v2 = load_script("scripts/v2/analyze_v2.py")
+        ctrl = [c for c in dataset_config.configure(DATASET).control_ids(self.band) if (feat / f"{c}_roi.json").exists()]
+        side = _pd.DataFrame([v2.side_vector(v2.load_roi(feat, c)) for c in ctrl], index=ctrl)
+        ctrl_aiz = _pd.DataFrame([v2.z_first_index(side, side.loc[c], loo_index=c) for c in ctrl], index=ctrl)
+        aiz = v2.z_first_index(side, _pd.Series(v2.side_vector(v2.load_roi(feat, self.patient_id))))
+        zz = v2.zscore_frame(ctrl_aiz, aiz)
+        return aiz, zz, float(_np.nanmean(zz.values))
+
     def view_regional_normative(self, display=(1.0, 3.0)):
         """Enhanced estimator (i), post hoc: z_LI of each pair against the band's controls, and the calibrated call."""
         if not _HAVE_SCI:
@@ -2889,14 +2920,21 @@ class InteractiveOverlayViewer:
         v2 = load_script("scripts/v2/analyze_v2.py")
         z, zbar, ctrl = self.regional_normative(feat)
         summ = Path(f"ez_analysis_mdt/v2/{DATASET}/summary.csv")
-        thr = None
+        thr = thr_zf = None
         if summ.exists():
-            row = _pd.read_csv(summ).query("statistic == 'R_temporal'")
-            thr = float(row["threshold"].iloc[0]) if len(row) else None
+            S = _pd.read_csv(summ).set_index("statistic")["threshold"]
+            thr = float(S["R_temporal"]) if "R_temporal" in S else None
+            thr_zf = float(S["Z_all37"]) if "Z_all37" in S else None
+        aiz, zz, zfirst = self.z_first_statistic(feat)
         print()
         print("=" * 70)
-        print(f"  ENHANCED ESTIMATOR (i) · REGIONAL NORMATIVE z_LI for {pid} vs {len(ctrl)} controls ({self.band})")
+        print(f"  ENHANCED ESTIMATOR (i) · REGIONAL NORMATIVE STATISTICS for {pid} vs {len(ctrl)} controls ({self.band})")
         print(f"  {self._reference_line()}")
+        print(f"  Z-first index (principal): z of each side vs controls -> P = Phi(z) -> AI_z = (P_L - P_R)/(P_L + P_R) -> z -> mean of 37 pairs")
+        call = "" if thr_zf is None else (f"   calibrated (|value| >= {thr_zf:.2f}, 5 % FP): "
+                                          + (("L" if zfirst < 0 else "R") if abs(zfirst) >= thr_zf else "no call"))
+        print(f"    mean z of AI_z, all 37  {zfirst:+.2f}   sign -> {'L' if zfirst < 0 else 'R'}{call}")
+        print("  LI-first statistic (comparison): LI of the region means -> z vs controls -> mean over a set")
         for k, v in zbar.items():
             print(f"    mean z_LI, {k:8s} {v:+.2f}   sign -> {'L' if v < 0 else 'R'}")
         if thr is not None:
@@ -2907,7 +2945,7 @@ class InteractiveOverlayViewer:
         print("  Temporal pairs:")
         for l, r, n in v2.PAIRS:
             if n in v2.TEMPORAL:
-                print(f"    {self._pair_name(l):28s} z_LI {z[n]:+.2f}")
+                print(f"    {self._pair_name(l):28s} z_LI {z[n]:+.2f}   AI_z {aiz[n]:+.2f} (z {zz[n]:+.2f})")
         for ln in self.region_localization_lines():
             print(ln)
         print("=" * 70)

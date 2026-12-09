@@ -17,6 +17,65 @@ temp=np.isin(parc,[1006,1007,1009,1015,1016,1030,1033,1034,2006,2007,2009,2015,2
 def rep(name,m):
     v=sd[m]; q=np.percentile(v,[10,25,50,75,90]); print(f"{name:14} n={m.sum():9,} SD%AI p10/25/50/75/90 = {q.round(1)}  at_floor(5%)={100*(v<=5.001).mean():.1f}%  |AI| for z=4 (median) = {4*q[2]:.0f}%  |mean AI| median={np.median(np.abs(meanai[m])):.1f}%")
 for n,m in [('brain',bm),('GM(37ROI)',gm),('hippocampus',hip),('amygdala',amy),('temporal ctx',temp)]: rep(n,m)
+
+def zfirst_budget():
+    """z first, then asymmetry (deck slide 6 proposal, 2026-12-09), native 0.8 mm, all controls of the band.
+    Per voxel pair (left voxel v, mirror v~), leave-one-out perfusion z of each control:
+      dz = z(v) - z(v~)                    control SD -> asymmetry needed for a second-level z of 4:
+                                           a fraction f less flow on one side moves dz by f / CV(v), so f = 4 SD(dz) CV
+      ratio = (z(v) - z(v~))/(z(v) + z(v~)) literal form: share of control pairs with |z + z~| < 0.25 (ratio > 4 |dz|)
+                                           and with z + z~ < 0 (sign of the index inverted)."""
+    ids = meta["subject_ids"]; n = len(ids); nx = sd.shape[0]
+    leftside = np.zeros(sd.shape, bool); leftside[nx // 2 + 1:] = True   # template x step negative: index 0 = right
+    masks = {"GM(37ROI)": gm & leftside, "hippocampus": hip & leftside, "temporal ctx": temp & leftside}
+    allm = np.zeros(sd.shape, bool)
+    for m in masks.values(): allm |= m
+    idx = np.flatnonzero(allm); midx = np.flatnonzero(np.flip(allm, 0))   # same pairs, mirror side, same order after flip
+    XL = np.zeros((n, idx.size), np.float32); XR = np.zeros((n, idx.size), np.float32)
+    for i, s in enumerate(ids):
+        p = nib.load(f"symreg/sym_perf/{s}_perf_sym.nii.gz").get_fdata(dtype=np.float32)
+        XL[i] = p.ravel()[idx]; XR[i] = np.flip(p, 0).ravel()[idx]
+        if (i + 1) % 10 == 0: print(f"  loaded {i+1}/{n}", flush=True)
+    del midx
+    ok = (XL > 0) & (XR > 0)
+    def loo_z(X):
+        X = X.astype(np.float64); V = ok
+        S = np.where(V, X, 0).sum(0); SS = np.where(V, X * X, 0).sum(0); C = V.sum(0)
+        Sm = S - np.where(V, X, 0); SSm = SS - np.where(V, X * X, 0); Cm = C - V
+        m = Sm / np.maximum(Cm, 1); var = (SSm - Cm * m * m) / np.maximum(Cm - 1, 1)
+        z = np.where(V & (Cm >= 10), (X - m) / np.sqrt(np.maximum(var, 1e-12)), np.nan)
+        return z, S / np.maximum(C, 1), np.sqrt(np.maximum((SS - C * (S / np.maximum(C, 1)) ** 2) / np.maximum(C - 1, 1), 0))
+    zL, muL, sdL = loo_z(XL); zR, _, _ = loo_z(XR)
+    dz = zL - zR; ssum = zL + zR
+    with np.errstate(divide="ignore", invalid="ignore"): ratio = dz / ssum
+    sd_dz = np.nanstd(dz, 0, ddof=1); cv = sdL / np.maximum(muL, 1e-6)
+    rho = np.array([np.nan] * idx.size)
+    zc = (zL - np.nanmean(zL, 0)) * (zR - np.nanmean(zR, 0))
+    rho = np.nanmean(zc, 0) / (np.nanstd(zL, 0) * np.nanstd(zR, 0))
+    sel = {k: np.isin(idx, np.flatnonzero(m)) for k, m in masks.items()}
+    ai_sd = sd.ravel()[idx]
+    out = []
+    for k, s_ in sel.items():
+        r = ratio[:, s_]; fin = np.isfinite(r)
+        q = np.nanpercentile(r[fin], [25, 75]) if fin.any() else [np.nan, np.nan]
+        row = dict(region=k, pairs=int(s_.sum()), controls=n,
+                   cv_cbf_median=float(np.nanmedian(cv[s_])), rho_zL_zR_median=float(np.nanmedian(rho[s_])),
+                   sd_dz_median=float(np.nanmedian(sd_dz[s_])),
+                   asym_needed_z4_pct_median=float(np.nanmedian(400 * sd_dz[s_] * cv[s_])),
+                   asym_needed_z2_pct_median=float(np.nanmedian(200 * sd_dz[s_] * cv[s_])),
+                   ai_path_sd_median=float(np.median(ai_sd[s_])), ai_path_needed_z4_pct=float(4 * np.median(ai_sd[s_])),
+                   ratio_denominator_small_pct=float(100 * np.nanmean(np.abs(ssum[:, s_]) < 0.25)),
+                   ratio_sign_inverted_pct=float(100 * np.nanmean(ssum[:, s_] < 0)),
+                   ratio_iqr_sd=float((q[1] - q[0]) / 1.349), ratio_abs_gt_10_pct=float(100 * np.nanmean(np.abs(r[fin]) > 10)))
+        out.append(row); print(row, flush=True)
+    import pandas as pd
+    o = Path("ez_analysis_mdt/audit/ai_definitions"); o.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(out).to_csv(o / f"zfirst_noise_budget_{G}.csv", index=False); print("->", o / f"zfirst_noise_budget_{G}.csv")
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "zfirst":
+    zfirst_budget(); sys.exit(0)
+
 # smoothing experiment: 20 controls, Welford on AI from unsmoothed vs 6-mm smoothed perfusion
 import sys as _s; FW=float(_s.argv[1]) if len(_s.argv)>1 else 6.0; ids=meta["subject_ids"][:20]; sig=FW/2.3548/0.8
 acc={k:[np.zeros(sd.shape,np.float64),np.zeros(sd.shape,np.float64),np.zeros(sd.shape,np.int32)] for k in ('raw','sm6')}

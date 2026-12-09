@@ -46,11 +46,12 @@ plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9})
 
 # --------------------------------------------------------------------------
 def fig1_schematic():
-    """Pipeline overview: inputs -> common preprocessing -> two pipelines -> outputs -> reference."""
+    """Pipeline overview: inputs -> common preprocessing -> regional pipeline (laterality index, then the
+    control-referenced z-first index) and voxel-wise pipeline (asymmetry z, direction) -> outputs -> reference."""
     plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"],
                          "mathtext.fontset": "custom", "mathtext.rm": "Liberation Sans",
                          "mathtext.it": "Liberation Sans:italic", "mathtext.bf": "Liberation Sans:bold"})
-    fig = plt.figure(figsize=(7.2, 4.6))
+    fig = plt.figure(figsize=(7.2, 5.8))
     ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, 100); ax.set_ylim(0, 100); ax.axis("off")
     EC, INK, MUTED = "#4a4a4a", "#1f1f1f", "#555555"
 
@@ -92,62 +93,73 @@ def fig1_schematic():
     GREEN, GREEN_H = "#e8f1df", "#c7ddb4"
     ROSE, ROSE_H = "#f9e6e0", "#efc5b8"
     GREY, GREY_H = "#f3f3f3", "#dcdcdc"
+    VIOLET, VIOLET_H = "#ece6f4", "#cbbce4"
 
     # ---- row 1: inputs and common processing ------------------------------
-    box(2, 84, 27, 14, "Patients  (n = 17)",
+    box(2, 86, 27, 13, "Patients  (n = 17)",
         ["drug-resistant focal epilepsy", "13 unilateral MDT hypothesis (8 L, 5 R)",
          "multi-PLD pCASL 2.5 mm + T1w, 3 T"], BLUE, BLUE_H)
-    box(71, 84, 27, 14, "Healthy controls  (n = 180)",
+    box(71, 86, 27, 13, "Healthy controls  (n = 180)",
         ["HCP Lifespan multi-PLD pCASL", "three age bands, 60 each",
-         "20\u201339, 40\u201359, 60\u201379 years"], BLUE, BLUE_H)
-    box(33.5, 84, 33, 14, "Identical processing",
-        ["HCP-ASL: calibrated CBF (mL/100 g/min)", "FSL flirt + fnirt to a left\u2013right",
+         "20–39, 40–59, 60–79 years"], BLUE, BLUE_H)
+    box(33.5, 86, 33, 13, "Identical processing",
+        ["HCP-ASL: calibrated CBF (mL/100 g/min)", "FSL flirt + fnirt to a left–right",
          "symmetric T1 template (0.8 mm)"], AMBER, AMBER_H)
-    arrow(29, 91, 33.5, 91); arrow(71, 91, 66.5, 91)
+    arrow(29, 92.5, 33.5, 92.5); arrow(71, 92.5, 66.5, 92.5)
 
     # split to the two pipelines
-    line(50, 84, 50, 79.5); line(24, 79.5, 76, 79.5)
-    arrow(24, 79.5, 24, 75.5); arrow(76, 79.5, 76, 75.5)
+    line(50, 86, 50, 82.5); line(24, 82.5, 76, 82.5)
+    arrow(24, 82.5, 24, 79.5); arrow(76, 82.5, 76, 79.5)
 
     # ---- row 2: pipelines ----------------------------------------------------
-    box(2, 49, 45, 26.5, "A   Regional pipeline",
+    box(2, 53.5, 45, 26, "A   Regional pipeline",
         ["37 homologous region pairs: hippocampus, amygdala,",
-         "thalamus and 34 Desikan\u2013Killiany cortical regions;",
-         "mean CBF per region and side",
-         "LI$_i$ = (CBF$_{L,i}$ \u2212 CBF$_{R,i}$) / (CBF$_{L,i}$ + CBF$_{R,i}$) and 14 further indices",
-         "9 aggregation scores \u2192 one lateralization score per patient"],
+         "thalamus and 34 Desikan–Killiany cortical regions;",
+         "mean CBF per region $i$ and side $s$",
+         "LI$_i$ = (CBF$_{L,i}$ − CBF$_{R,i}$) / (CBF$_{L,i}$ + CBF$_{R,i}$) and 14 further indices,",
+         "9 aggregation scores (sides compared first, no controls)"],
         TEAL, TEAL_H, fs=7.1)
-    box(53, 49, 45, 26.5, "B   Voxel-wise pipeline",
-        ["AI(v) = 200 [CBF(v) \u2212 CBF(v\u0304)] / [CBF(v) + CBF(v\u0304)],  v\u0304 = mirror voxel",
-         "$z_{\\mathrm{AI}}$(v) = [AI(v) \u2212 \u03bc$_{\\mathrm{AI}}$(v)] / \u03c3$_{\\mathrm{AI}}$(v);  age-band controls,",
-         "\u03c3 floored at 5 %; gray matter, 37-region scope",
-         "clusters: clinical tier |$z_{\\mathrm{AI}}$| \u2265 4, \u2265 100 voxels (51 mm\u00b3);",
-         "research \u2265 3 / \u2265 50; surgical \u2265 5 / \u2265 200; native \u2265 20 voxels"],
+    box(53, 53.5, 45, 26, "B   Voxel-wise pipeline",
+        ["as run:  AI(v) = 200 [CBF(v) − CBF(v̄)] / [CBF(v) + CBF(v̄)],  v̄ = mirror",
+         "$z_{\\mathrm{AI}}$(v) = [AI(v) − μ$_{\\mathrm{AI}}$(v)] / σ$_{\\mathrm{AI}}$(v);  age-band controls, gray matter",
+         "clusters: clinical tier |$z_{\\mathrm{AI}}$| ≥ 4, ≥ 100 voxels (51 mm³);",
+         "research ≥ 3 / ≥ 50; surgical ≥ 5 / ≥ 200; native ≥ 20 voxels",
+         "z first (8-mm maps):  $z$(v) = [CBF(v) − μ(v)] / σ(v),  $P$(v) = Φ($z$(v)),",
+         "AI$_z$(v) = [$P$(v) − $P$(v̄)] / [$P$(v) + $P$(v̄)],  then $z$ against the controls' AI$_z$"],
         GREEN, GREEN_H, fs=7.1)
 
-    # ---- row 3: direction inference (B only) ---------------------------------
-    arrow(76, 49, 76, 44.5)
-    box(53, 29, 45, 15.5, "Direction of abnormality (per cluster)",
-        ["per-side perfusion z vs controls; |z| \u2265 2 = deviating side",
+    # ---- row 3: control-referenced index (A) and direction inference (B) ----
+    arrow(24, 53.5, 24, 49.5); arrow(76, 53.5, 76, 49.5)
+    box(2, 30, 45, 19.5, "Control-referenced regional index (z first)",
+        ["each side vs controls:  $z_{s,i}$ = (CBF$_{s,i}$ − μ$_{s,i}$) / σ$_{s,i}$ ,  $P_{s,i}$ = Φ($z_{s,i}$)",
+         "then the two sides:  AI$_{z,i}$ = ($P_{L,i}$ − $P_{R,i}$) / ($P_{L,i}$ + $P_{R,i}$)",
+         "$\\bar{z}_{\\mathrm{AI}_z}$ = mean over the 37 pairs of (AI$_{z,i}$ − μ$_{\\mathrm{AI}_z,i}$) / σ$_{\\mathrm{AI}_z,i}$",
+         "side = sign (negative: left); call if beyond 95 % of controls;",
+         "sequential rule: hippocampal volume asymmetry read first"],
+        VIOLET, VIOLET_H, fs=7.1)
+    box(53, 30, 45, 19.5, "Direction of abnormality (per cluster)",
+        ["per-side perfusion z vs controls; |z| ≥ 2 = deviating side",
          "hypo  /  hyper  /  mixed  /  subtle",
-         "predicted side = deviating hemisphere; mirrored pairs counted once"],
+         "predicted side = deviating hemisphere; mirrored pairs counted once",
+         "the perfusion z-score is also scored on its own"],
         ROSE, ROSE_H, fs=7.1)
 
     # ---- row 4: outputs ----------------------------------------------------
-    arrow(24, 49, 24, 23.5); arrow(76, 29, 76, 23.5)
-    box(2, 14, 45, 9.5, None,
-        ["Lateralization score per patient", "ROC, bootstrap CI, leave-one-out cross-validation"],
+    arrow(24, 30, 24, 25.5); arrow(76, 30, 76, 25.5)
+    box(2, 15.5, 45, 10, None,
+        ["Lateralization score per patient: sign and calibrated call;",
+         "ROC, bootstrap CI, leave-one-out controls and cross-validation"],
         "white", GREY_H, align="center", fs=7.3)
-    box(53, 14, 45, 9.5, None,
+    box(53, 15.5, 45, 10, None,
         ["Patient report: side, call strength (strong / moderate / weak),", "lobe of largest clusters, direction class"],
         "white", GREY_H, align="center", fs=7.3)
 
     # ---- row 5: reference standard ------------------------------------------
-    line(24, 14, 24, 11); line(76, 14, 76, 11); line(24, 11, 76, 11); arrow(50, 11, 50, 8.4)
-    box(6, 0.8, 88, 7.6, None,
-        ["Reference standard: multidisciplinary-team (MDT) side in 13 unilateral patients (8 L, 5 R); agreement and balanced",
-         "accuracy vs. the always-left baseline (8 of 13, 0.50). External test: 99 Chalfont patients, 66 same-scanner controls, same pipeline"],
-        GREY, GREY_H, align="center", fs=7.0)
+    line(24, 15.5, 24, 12.3); line(76, 15.5, 76, 12.3); line(24, 12.3, 76, 12.3); arrow(50, 12.3, 50, 9.2)
+    box(4, 1.2, 92, 8, None,
+        ["Reference standard: multidisciplinary-team (MDT) side in 13 unilateral patients (8 L, 5 R); agreement and balanced accuracy",
+         "vs. the majority side; every call scored on leave-one-out controls. External test: 99 Chalfont patients (93 unilateral), 66 same-scanner controls"],
+        GREY, GREY_H, align="center", fs=6.9)
 
     fig.savefig(FIG / "fig1_pipeline_overview.png", dpi=300, bbox_inches="tight", pad_inches=0.04)
     fig.savefig(FIG / "fig1_pipeline_overview.pdf", bbox_inches="tight", pad_inches=0.04)
@@ -317,11 +329,14 @@ def figS2_chalfont_cases(n_concordant=4):
 
 
 # --------------------------------------------------------------------------
-def fig4_enhanced():
-    """Fig. 4: calibrated regional normative statistic (mean z of LI over the temporal
-    pairs) per patient, by reference side, for the Chalfont and in-house cohorts, with
-    the leave-one-out control distribution and the calibrated call threshold
-    (95th percentile of |statistic| in controls). Data: ez_analysis_mdt/v2/<dataset>/."""
+def fig4_enhanced(stat="Z_all37"):
+    """Fig. 4: calibrated regional statistic per patient, by reference side, for the Chalfont and in-house
+    cohorts, with the leave-one-out control distribution and the calibrated call threshold (95th percentile
+    of |statistic| in controls). Default (2026-12-09): the z-first index Z_all37 (each side's z against the
+    controls, percentile ratio, mean over the 37 pairs); stat="R_temporal" draws the LI-first temporal
+    statistic of the earlier version. Data: ez_analysis_mdt/v2/<dataset>/."""
+    xlab = {"Z_all37": "z-first regional index  $\\bar{z}_{\\mathrm{AI}_z}$  (control SD units)",
+            "R_temporal": "regional temporal statistic  $\\bar{z}_{\\mathrm{temporal}}$  (control SD units)"}[stat]
     plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"]})
     V2 = BASE / "ez_analysis_mdt/v2"
     COL = {"L": "#2b6cb0", "R": "#c05621"}; MARK = {"L": "o", "R": "s"}
@@ -331,12 +346,12 @@ def fig4_enhanced():
                                       ("inhouse", "In-house: 13 patients, HCP controls")]):
         pat = pd.read_csv(V2 / ds / "R_patients.csv"); loo = pd.read_csv(V2 / ds / "R_loo_controls.csv")
         summ = pd.read_csv(V2 / ds / "summary.csv").set_index("statistic")
-        thr = float(summ.loc["R_temporal", "threshold"])
+        thr = float(np.nanpercentile(np.abs(loo[stat]), 95))
         pat = pat[pat.ez.isin(["L", "R"])]
         rng = np.random.default_rng(0)
-        rows = [("controls\n(leave-one-out)", loo["R_temporal"].values, None),
-                ("reference R", pat[pat.ez == "R"]["R_temporal"].values, "R"),
-                ("reference L", pat[pat.ez == "L"]["R_temporal"].values, "L")]
+        rows = [("controls\n(leave-one-out)", loo[stat].values, None),
+                ("reference R", pat[pat.ez == "R"][stat].values, "R"),
+                ("reference L", pat[pat.ez == "L"][stat].values, "L")]
         for y, (lab, vals, side) in enumerate(rows):
             jit = rng.uniform(-0.18, 0.18, len(vals))
             if side is None:
@@ -354,7 +369,7 @@ def fig4_enhanced():
         ax.axvspan(-thr, thr, color="#f0f0f0", zorder=0)
         ax.set_yticks(range(3)); ax.set_yticklabels([r[0] for r in rows], fontsize=7)
         ax.set_xlim(-5, 5); ax.set_ylim(-0.6, 2.6)
-        ax.set_xlabel("regional temporal statistic  $\\bar{z}_{\\mathrm{temporal}}$  (control SD units)", fontsize=7)
+        ax.set_xlabel(xlab, fontsize=7)
         ax.set_title(title, fontsize=7.2, loc="left", color=INK, pad=4)
         ax.tick_params(labelsize=6.5, length=2, color="#9a9a9a")
         for sp in ("top", "right"): ax.spines[sp].set_visible(False)
@@ -377,6 +392,113 @@ def fig4_enhanced():
 
 
 # --------------------------------------------------------------------------
+def figS_zfirst_forms():
+    """Fig. S (index forms): the three ways of turning two control-referenced z-scores (z_L, z_R) into an asymmetry index,
+    over the (z_L, z_R) plane. (a) the direct ratio reverses its sign wherever z_L + z_R < 0 (hatched) and diverges on
+    the line z_L = -z_R; (b) |z| in the denominator restores the sign but saturates at +-1 in two whole quadrants;
+    (c) the percentile ratio (P = Phi(z)) is bounded, has the sign of z_L - z_R everywhere, and is largest when both
+    sides lie low. Blue = left lower (predicts a left EZ)."""
+    from scipy.stats import norm
+    plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"], "mathtext.fontset": "dejavusans"})
+    INK, MUTED = "#1f1f1f", "#6b6b6b"
+    g = np.linspace(-3, 3, 601); ZL, ZR = np.meshgrid(g, g, indexing="xy")
+    with np.errstate(divide="ignore", invalid="ignore"):
+        forms = [("a  Direct ratio", r"$\frac{z_L - z_R}{z_L + z_R}$", (ZL - ZR) / (ZL + ZR), "sign reversed where $z_L + z_R < 0$"),
+                 ("b  Absolute-value ratio", r"$\frac{z_L - z_R}{|z_L| + |z_R|}$", (ZL - ZR) / (np.abs(ZL) + np.abs(ZR)), r"$\pm 1$ whenever the sides differ in sign"),
+                 ("c  Percentile ratio (adopted)", r"$\mathrm{AI}_z = \frac{P_L - P_R}{P_L + P_R},\ P = \Phi(z)$",
+                  (norm.cdf(ZL) - norm.cdf(ZR)) / (norm.cdf(ZL) + norm.cdf(ZR)), "bounded; sign of $z_L - z_R$")]
+    fig, axes = plt.subplots(1, 3, figsize=(11.4, 4.25), gridspec_kw=dict(wspace=0.16))
+    for ax, (title, formula, V, note) in zip(axes, forms):
+        im = ax.imshow(np.clip(V, -1, 1), origin="lower", extent=(-3, 3, -3, 3), cmap="RdBu_r", vmin=-1, vmax=1, interpolation="bilinear")
+        ax.plot([-3, 3], [-3, 3], color=INK, lw=0.9)                                   # z_L = z_R: no asymmetry
+        if title.startswith("a"):
+            ax.plot([-3, 3], [3, -3], color=INK, lw=0.9, ls=(0, (3, 2)))                # z_L = -z_R: denominator zero
+            ax.fill([-3, 3, -3], [-3, -3, 3], facecolor="none", edgecolor=INK, hatch="////", lw=0, alpha=0.35)
+        ex = (-2.0, -0.1); val = {"a": (ex[0] - ex[1]) / (ex[0] + ex[1]), "b": (ex[0] - ex[1]) / (abs(ex[0]) + abs(ex[1])),
+                                  "c": (norm.cdf(ex[0]) - norm.cdf(ex[1])) / (norm.cdf(ex[0]) + norm.cdf(ex[1]))}[title[0]]
+        ax.plot(*ex, "o", ms=6.5, mfc="white", mec=INK, mew=1.3)
+        ax.annotate(f"$z_L=-2,\\ z_R=-0.1$\nindex = {val:+.2f}", ex, xytext=(-0.35, -2.25), fontsize=8.5, color=INK,
+                    arrowprops=dict(arrowstyle="-", color=INK, lw=0.8), bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=MUTED, lw=0.6))
+        ax.set_title(title, loc="left", fontsize=10.5, fontweight="bold", color=INK, pad=44)
+        ax.text(0.0, 1.085, formula, transform=ax.transAxes, fontsize=12.5, color=INK, va="bottom")
+        ax.text(0.0, 1.02, note, transform=ax.transAxes, fontsize=8.5, color=MUTED, va="bottom")
+        ax.set_xlabel("$z_L$  (left side against the controls)", fontsize=9); ax.set_xticks(range(-3, 4)); ax.set_yticks(range(-3, 4)); ax.tick_params(labelsize=8)
+        if not title.startswith("a"):   # in (a) the colour does not follow the side, which is the point of the panel
+            ax.text(-2.85, 2.6, "left lower", color="white", fontsize=8.5, fontweight="bold"); ax.text(1.35, -2.85, "right lower", color="white", fontsize=8.5, fontweight="bold")
+        else:
+            ax.text(-2.85, 2.6, "left lower", color="white", fontsize=8.5, fontweight="bold"); ax.text(1.35, -0.75, "right lower", color="white", fontsize=8.5, fontweight="bold")
+            ax.text(-2.9, 0.55, "left lower,\nread as right", color="white", fontsize=8, fontweight="bold")
+            ax.text(-2.88, -2.88, "hatched: sign reversed", color=INK, fontsize=8, fontweight="bold", bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.8))
+    axes[0].set_ylabel("$z_R$  (right side against the controls)", fontsize=9)
+    cb = fig.colorbar(im, ax=axes, fraction=0.018, pad=0.015); cb.set_label("index (clipped to $\\pm 1$)", fontsize=8.5); cb.ax.tick_params(labelsize=8)
+    fig.savefig(FIG / "figS_zfirst_forms.pdf", bbox_inches="tight"); fig.savefig(FIG / "figS_zfirst_forms.png", dpi=300, bbox_inches="tight"); plt.close(fig)
+    out = BASE / "visual_analysis/zfirst"; out.mkdir(parents=True, exist_ok=True)
+    import shutil; shutil.copy(FIG / "figS_zfirst_forms.png", out / "zfirst_forms.png")
+    print("  figS_zfirst_forms")
+
+
+def figS_zfirst_steps(pid="D018", pair="hippocampus"):
+    """Fig. S (z-first index, step by step) for one external patient: (a) each side of one region pair against the 66
+    controls -> z_L, z_R -> control percentiles P -> AI_z; (b) AI_z of every pair, standardized against the controls'
+    AI_z, and their mean = the z-first index; (c) the index of all 93 unilateral patients and the leave-one-out controls
+    with the calibrated no-call zone. Data: v2_features/chalfont (scripts/v2/analyze_v2.py), ez_analysis_mdt/v2/chalfont."""
+    from scipy.stats import norm
+    sys.path.insert(0, str(BASE / "scripts/v2")); import analyze_v2 as A
+    from importlib import import_module
+    names = import_module("02_compute_zai").REGION_NAMES; pname = {n: names[l].split("-", 1)[1] for l, _, n in A.PAIRS}
+    plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"], "mathtext.fontset": "dejavusans"})
+    INK, MUTED, LC, RC = "#1f1f1f", "#6b6b6b", "#2b6cb0", "#c05621"
+    V2 = BASE / "ez_analysis_mdt/v2/chalfont"; feat = BASE / "v2_features/chalfont"
+    pat = pd.read_csv(V2 / "R_patients.csv"); loo = pd.read_csv(V2 / "R_loo_controls.csv"); cids = list(loo.id)
+    ctrl = pd.DataFrame([A.side_vector(A.load_roi(feat, c)) for c in cids], index=cids)
+    x = pd.Series(A.side_vector(A.load_roi(feat, pid))); z = A.zscore_frame(ctrl, x)
+    ai = A.z_first_index(ctrl, x); cai = pd.DataFrame([A.z_first_index(ctrl, ctrl.loc[c], loo_index=c) for c in cids], index=cids)
+    zz = A.zscore_frame(cai, ai); zbar = float(zz.mean()); thr = float(np.percentile(loo.Z_all37.abs(), 95))
+    assert abs(zbar - float(pat.set_index("id").Z_all37[pid])) < 1e-6
+    fig = plt.figure(figsize=(13.2, 4.5)); gs = fig.add_gridspec(1, 3, width_ratios=[1.0, 1.25, 1.25], wspace=0.32)
+    a = fig.add_subplot(gs[0]); rng = np.random.default_rng(0)
+    for y, (s, col) in enumerate((("R", RC), ("L", LC))):
+        k = f"{pair}_{s}"; a.scatter(ctrl[k], y + rng.uniform(-0.16, 0.16, len(ctrl)), s=13, color="#9a9a9a", alpha=0.75, linewidths=0)
+        m, sd = ctrl[k].mean(), ctrl[k].std(); a.plot([m - sd, m + sd], [y - 0.3] * 2, color=MUTED, lw=1.4); a.plot(m, y - 0.3, "|", color=MUTED, ms=9)
+        a.plot(x[k], y, "D", ms=9, color=col, mec="white", mew=0.8, zorder=5)
+        a.text(0.98, y + 0.36, f"$z_{s} = {z[k]:+.2f}$,   $P_{s} = \\Phi(z_{s}) = {norm.cdf(z[k]):.3f}$", transform=a.get_yaxis_transform(), fontsize=9, color=col, ha="right")
+    a.set_yticks([0, 1]); a.set_yticklabels(["right", "left"], fontsize=9); a.set_ylim(-0.65, 1.75); a.tick_params(axis="x", labelsize=8)
+    a.set_xlabel(f"CBF of the {pname[pair].lower()} (grey: 66 controls, mean $\\pm$ SD)", fontsize=8.5)
+    a.set_title(f"a  Each side against the controls ({pid})", loc="left", fontsize=10.5, fontweight="bold", color=INK)
+    a.text(0.5, -0.17, f"$\\mathrm{{AI}}_z = \\frac{{P_L - P_R}}{{P_L + P_R}} = {ai[pair]:+.2f}$", transform=a.transAxes, fontsize=12, color=INK, ha="center", va="top")
+    for sp in ("top", "right"): a.spines[sp].set_visible(False)
+    b = fig.add_subplot(gs[1]); o = zz.sort_values(); yy = np.arange(len(o))
+    b.barh(yy, o.values, color=[LC if v < 0 else RC for v in o.values], height=0.72, alpha=0.9)
+    b.axvline(0, color=INK, lw=0.8); b.axvline(zbar, color=INK, lw=1.4, ls=(0, (4, 2)))
+    b.text(zbar - 0.08, len(o) - 0.3, f"mean over 37 pairs\n$\\bar{{z}}_{{\\mathrm{{AI}}_z}} = {zbar:+.2f}$", fontsize=9, color=INK, ha="right", va="top")
+    b.set_yticks(yy); b.set_yticklabels([pname[k].lower() for k in o.index], fontsize=5.6); b.set_ylim(-0.7, len(o) - 0.3); b.tick_params(axis="x", labelsize=8)
+    b.set_xlabel("standardized $\\mathrm{AI}_z$ of each pair (negative = left lower)", fontsize=8.5)
+    b.set_title("b  One value per pair, then the mean", loc="left", fontsize=10.5, fontweight="bold", color=INK)
+    for sp in ("top", "right"): b.spines[sp].set_visible(False)
+    c = fig.add_subplot(gs[2]); u = pat[pat.ez.isin(["L", "R"])]
+    rows = [("controls\n(leave-one-out)", loo.Z_all37.values, None), ("reference R", u[u.ez == "R"].Z_all37.values, "R"), ("reference L", u[u.ez == "L"].Z_all37.values, "L")]
+    c.axvspan(-thr, thr, color="#f0f0f0", zorder=0); c.axvline(0, color="#bdbdbd", lw=0.8, zorder=1)
+    for tt in (-thr, thr): c.axvline(tt, color=INK, lw=0.8, ls=(0, (3, 2)), zorder=1)
+    for y, (lab, vals, side) in enumerate(rows):
+        jit = rng.uniform(-0.18, 0.18, len(vals))
+        if side is None:
+            c.scatter(vals, y + jit, s=11, color="#9a9a9a", alpha=0.7, linewidths=0, zorder=2)
+        else:
+            col = LC if side == "L" else RC; ok = (vals < 0) if side == "L" else (vals > 0); called = np.abs(vals) >= thr
+            c.scatter(vals, y + jit, s=20, color=col, marker="o" if side == "L" else "s", alpha=0.85, linewidths=0.4, edgecolors="white", zorder=3)
+            c.text(4.15, y, f"{ok.sum()}/{len(vals)} by sign\n{(ok & called).sum()}/{called.sum()} called", fontsize=7.5, color=INK, va="center")
+    c.plot(zbar, 2.33, "D", ms=9, color=LC, mec=INK, mew=1.0, zorder=6); c.annotate(pid, (zbar, 2.33), xytext=(zbar - 0.2, 2.52), fontsize=8, ha="right", color=INK)
+    c.text(0, -0.52, "no-call zone", fontsize=7.5, color=MUTED, ha="center")
+    c.set_yticks(range(3)); c.set_yticklabels([r[0] for r in rows], fontsize=8); c.set_xlim(-4, 4); c.set_ylim(-0.65, 2.7); c.tick_params(axis="x", labelsize=8)
+    c.set_xlabel("z-first regional index  $\\bar{z}_{\\mathrm{AI}_z}$  (negative = left lower)", fontsize=8.5)
+    c.set_title(f"c  Sign = side; call only beyond $\\pm${thr:.2f}", loc="left", fontsize=10.5, fontweight="bold", color=INK)
+    for sp in ("top", "right"): c.spines[sp].set_visible(False)
+    fig.savefig(FIG / "figS_zfirst_steps.pdf", bbox_inches="tight"); fig.savefig(FIG / "figS_zfirst_steps.png", dpi=300, bbox_inches="tight"); plt.close(fig)
+    out = BASE / "visual_analysis/zfirst"; out.mkdir(parents=True, exist_ok=True)
+    import shutil; shutil.copy(FIG / "figS_zfirst_steps.png", out / "zfirst_steps.png")
+    print(f"  figS_zfirst_steps  {pid}: z_L {z[pair + '_L']:+.2f}, z_R {z[pair + '_R']:+.2f}, AI_z {ai[pair]:+.3f}, zbar {zbar:+.3f}, thr {thr:.3f}")
+
+
 def fig5_external_cohort():
     """Fig. 5: the external (Chalfont) cohort and pipeline, in the style of Fig. 1."""
     plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"],
@@ -451,25 +573,26 @@ def fig5_external_cohort():
          "bilateral / no call = disagreement",
          "secondary: control false-positive rate of strong/moderate calls",
          "sensitivity: rule \u00d7 tier \u00d7 scope grid, uncorrected flow, QC strata"], TEAL, TEAL_H)
-    box(52, 22.5, 46, 20, "B   Enhanced estimators (post hoc, identical on both cohorts)",
-        ["regional normative $\\bar{z}_{\\mathrm{LI}}$ (temporal, mesial, all 37) from the atlas regions",
-         "8-mm smoothed voxel-wise $z_{\\mathrm{AI}}$ on a mirror-symmetric 2.4-mm grid,",
-         "hypoperfused z-mass per hemisphere (each pair counted once)",
-         "call threshold = 95th percentile of leave-one-out controls (5 % FP)",
-         "multi-metric comparison: call rate, PPV, sensitivity L/R, AUC, LR$^+$, strata"], GREEN, GREEN_H)
+    box(52, 22.5, 46, 20, "B   Control-referenced estimators (post hoc, both cohorts)",
+        ["z-first index: side $z$ vs controls → $P$ = Φ($z$) → AI$_z$ = ($P_L$ − $P_R$)/($P_L$ + $P_R$)",
+         "→ $\\bar{z}_{\\mathrm{AI}_z}$ over the 37 atlas pairs; LI-first $\\bar{z}_S$ for comparison",
+         "8-mm smoothed voxel-wise $z_{\\mathrm{AI}}$ (2.4-mm mirror grid), hypoperfused z-mass",
+         "hippocampal volume asymmetry (FSL FIRST) read first: sequential rule",
+         "call threshold = 95th percentile of leave-one-out controls (5 % FP)"], GREEN, GREEN_H, fs=6.6)
 
     # ---- row 5: outputs (read from the Chalfont outputs; in-house values from symreg/PIPELINE_B_FACTS.md) ----
     mm = pd.read_csv(BASE / "ez_analysis_mdt/v2/chalfont/multimetric_comparison.csv").set_index("method")
     cal = json.loads((BASE / "external_chalfont/results_zscore/calibration/calibration_summary.json").read_text())
     rule, strong = mm.loc["voxel rule, clinical tier (any call)"], mm.loc["voxel rule, strong calls only"]
     reg, regc = mm.loc["regional temporal z, sign (always calls)"], mm.loc["regional temporal z, calibrated call (5% FP)"]
+    zf, zfc = mm.loc["z-first all-37 index, sign (always calls)"], mm.loc["z-first all-37 index, calibrated call (5% FP)"]
     n = int(rule["n"])
     line(24, 22.5, 24, 18.5); line(76, 22.5, 76, 18.5); line(24, 18.5, 76, 18.5); arrow(50, 18.5, 50, 15.5)
     box(6, 2, 88, 13.5, "Results used in this article",
-        [f"primary rule {int(rule['correct_calls'])} of {n} (balanced accuracy {rule['balanced_acc']:.2f}; strong calls "
-         f"{int(strong['correct_calls'])} of {int(strong['n_calls'])});  regional temporal statistic {int(reg['correct_calls'])} of {n} "
-         f"({reg['balanced_acc']:.2f}, AUC {reg['auc']:.2f}),",
-         f"calibrated calls {int(regc['correct_calls'])} of {int(regc['n_calls'])};  calibration: {cal['control_loo_mean_pct']:.1f} % of gray "
+        [f"z-first regional index {int(zf['correct_calls'])} of {n} (balanced accuracy {zf['balanced_acc']:.2f}, AUC {zf['auc']:.2f}), calibrated calls "
+         f"{int(zfc['correct_calls'])} of {int(zfc['n_calls'])};  LI-first temporal statistic {int(reg['correct_calls'])} of {n} ({reg['balanced_acc']:.2f}),",
+         f"{int(regc['correct_calls'])} of {int(regc['n_calls'])};  primary rule {int(rule['correct_calls'])} of {n} ({rule['balanced_acc']:.2f}; strong calls "
+         f"{int(strong['correct_calls'])} of {int(strong['n_calls'])});  calibration: {cal['control_loo_mean_pct']:.1f} % of gray "
          f"matter beyond |$z_{{\\mathrm{{AI}}}}$| \u2265 1.96 in controls, {cal['patient_mean_pct']:.1f} % in patients",
          "(in-house: 6.9 % / 12.6 %);  an antisymmetric multivariate classifier gave no further gain"], GREY, GREY_H)
 
@@ -540,25 +663,25 @@ def figS_workflow():
          "   ROC vs MDT  ->  ez_analysis_mdt/",
          "scripts/regional_loocv.py, aggregation_separability.py,",
          "   per_index_discrimination.py"], TEAL, TEAL_H)
-    box(41, 27, 57, 16, "Enhanced estimators, v2 (post hoc; scripts/v2/)",
+    box(41, 27, 57, 16, "Control-referenced regional estimators, v2 (post hoc; scripts/v2/)",
         ["prep_subject_features.py --dataset {inhouse,chalfont}: ROI means (own parcellation",
          "   or atlas), 8-mm smoothed CBF on a mirror-symmetric 2.4-mm grid  ->  v2_features/",
-         "analyze_v2.py: regional z_LI, z-bar_S; smoothed z_AI, hypoperfused z-mass LI_M;",
-         "   leave-one-out calibration (95th percentile)  ->  ez_analysis_mdt/v2/<dataset>/*.csv",
+         "analyze_v2.py: z-first index (side z -> percentile P -> AI_z = (P_L - P_R)/(P_L + P_R) -> z-bar_AIz);",
+         "   LI-first z-bar_S; smoothed z_AI, z-mass LI_M; leave-one-out calibration (95th pct)  ->  ez_analysis_mdt/v2/",
          "multimetric_comparison.py: call rate, PPV, sensitivities, AUC, LR+, kappa, FP, strata",
          "advanced_lateralization.py (spike): covariate model, antisymmetric classifier, lobes"], VIOLET, VIOLET_H, fs=5.2)
     line(20, 27, 20, 22.5); line(66, 27, 66, 22.5); line(20, 22.5, 66, 22.5); arrow(43, 22.5, 43, 19.5)
     box(2, 8, 47, 11.5, "Audit (scripts/audit/, docs/audit/)",
         ["voxel_noise_budget.py [fwhm]: control SD of AI by region and scale",
-         "regional_normative_prototype.py: ROI LI SD, leave-one-out false positives",
+         "ai_definitions.py: index forms, z first per region and per voxel (8-mm maps)",
          "symreg/check_full_calibration.py: GM % |z_AI| >= 1.96 per patient",
          "perfusion_z_lateralization.py --dataset: analysis 3 (CBF z) on its own,",
          "   lobe-level localization of analyses 3 and 4  ->  ez_analysis_mdt/perfz/",
          "docs/audit/METHODS_AUDIT_2026-10-20.md: findings and decisions"], ROSE, ROSE_H, fs=5.2)
     box(51, 8, 47, 11.5, "Manuscript outputs (scripts/make_manuscript_figures.py)",
-        ["Fig. 1 framework; Fig. 2 calibration; Fig. 3 cases (asymmetry/patients",
-         "   + T1_sym); Fig. 4 enhanced estimator (v2 CSVs); Fig. 5 external cohort;",
-         "Figs S1-S3 (appendix); tables from the CSVs above",
+        ["Fig. 1 framework; Fig. 2 z-first index (v2 CSVs); Fig. 3 sensitivity /",
+         "   specificity / localization; Fig. 4 calibration; Fig. 5 cases",
+         "supplementary figures; tables from the CSVs above",
          "manuscript/Manuscript_Complete.tex  ->  tectonic  ->  PDF"], GREY, GREY_H)
     line(25, 8, 25, 4.5); line(75, 8, 75, 4.5); line(25, 4.5, 75, 4.5); arrow(50, 4.5, 50, 3.6)
     box(8, 0.4, 84, 3.2, None,
@@ -577,11 +700,17 @@ def fig5_sens_spec():
     plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"]})
     SS = BASE / "ez_analysis_mdt/audit/sens_spec"; PZ = BASE / "ez_analysis_mdt/perfz"
     INK, MUTED = "#1f1f1f", "#6b6b6b"
-    STATS = [("regional temporal z-bar", "regional temporal $\\bar{z}$", "#2b6cb0"),
-             ("regional all-37 z-bar", "regional all-37 $\\bar{z}$", "#1a9850"),
+    STATS = [("z-first regional index (all 37)", "z-first index $\\bar{z}_{\\mathrm{AI}_z}$", "#16304f"),
+             ("regional temporal z-bar", "LI-first temporal $\\bar{z}$", "#2b6cb0"),
+             ("regional all-37 z-bar", "LI-first all-37 $\\bar{z}$", "#1a9850"),
              ("smoothed z-mass LI (all GM)", "smoothed z-mass LI", "#c05621"),
              ("perfusion z, temporal mean difference (analysis 3)", "perfusion $z$ (analysis 3)", "#7b4ea3")]
-    THESIS = {"chalfont": dict(sens=26 / 93, fp=0.35, call=36 / 93, acc=26 / 36), "inhouse": dict(sens=5 / 13, fp=0.73, call=9 / 13, acc=5 / 9)}
+    def _thesis(ds):       # thesis count rule: right / wrong / no call from the misdetected-cases table, controls called from the rule's own output
+        m = pd.read_csv(BASE / f"ez_analysis_mdt/misdetected/{ds}/method_summary.csv").set_index("method").loc["thesis"]
+        T = pd.read_csv(BASE / f"ez_analysis_mdt/audit/thesis_roi_rule/{ds}.csv"); c = T[T.kind == "control"]["roi_count_LI"]
+        called = int(m.right + m.wrong)
+        return dict(sens=m.right / m.n, fp=float(c.notna().mean()), call=called / m.n, acc=m.right / called)     # fp: controls with a region flagged
+    THESIS = {ds: _thesis(ds) for ds in ("chalfont", "inhouse")}
     fig, axes = plt.subplots(2, 3, figsize=(7.2, 4.9), gridspec_kw={"width_ratios": [1.15, 1.15, 1]})
     for r, (ds, title) in enumerate([("chalfont", "Chalfont: 93 patients, 66 same-scanner controls"), ("inhouse", "In-house: 13 patients, 180 HCP controls")]):
         C = pd.read_csv(SS / f"{ds}_curves.csv")
@@ -592,7 +721,7 @@ def fig5_sens_spec():
                 continue
             ax.plot(1 - c.spec, c.sens, color=col, lw=1.2, label=lab, drawstyle="steps-post")
             cal = c[c.spec >= 0.94]
-            if len(cal) and key.startswith("regional temporal"):
+            if len(cal) and key.startswith("z-first"):
                 k = cal.sens.idxmax(); ax.scatter([1 - c.loc[k, "spec"]], [c.loc[k, "sens"]], s=18, color=col, zorder=5)
                 ax.annotate("calibrated call\n(5% FP)", (1 - c.loc[k, "spec"], c.loc[k, "sens"]), (0.22, 0.42 if r == 0 else 0.5), fontsize=5.6, color=MUTED, arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.6))
         th = THESIS[ds]; ax.scatter([th["fp"]], [th["sens"]], marker="D", s=22, color="#6b6b6b", zorder=6, label="thesis rule, |AI| $\\geq$ 10% (fixed)")
@@ -629,7 +758,7 @@ def fig5_sens_spec():
             for sp in ("top", "right"): a.spines[sp].set_visible(False)
             for sp in ("left", "bottom"): a.spines[sp].set_color("#9a9a9a")
     h, l = axes[0, 0].get_legend_handles_labels()
-    fig.legend(h, l, fontsize=6.2, frameon=False, loc="lower center", bbox_to_anchor=(0.5, -0.005), ncol=5, handletextpad=0.5, columnspacing=1.0)
+    fig.legend(h, l, fontsize=6.2, frameon=False, loc="lower center", bbox_to_anchor=(0.5, -0.02), ncol=3, handletextpad=0.5, columnspacing=1.0)
     for i, a in enumerate(axes.flat):
         a.text(-0.16, 1.07, "abcdef"[i], transform=a.transAxes, fontsize=8, fontweight="bold", color=INK)
     plt.tight_layout(h_pad=1.4, w_pad=1.2, rect=(0, 0.05, 1, 1))
@@ -734,11 +863,14 @@ def figS_cross_cohort():
              "regional_li": "#1 regional LI (cut fitted in-sample)", "regional_z": "regional z$_{LI}$ (TC)", "regional_z_cal": "regional z$_{LI}$, calibrated",
              "regional_z_flow": "regional z$_{LI}$ (Flow)", "hipp_volume": "hippocampal volume (FIRST)", "hipp_volume_cal": "hippocampal volume, calibrated",
              "sequential": "volume, then Flow regional z$_{LI}$", "thesis": "thesis |AI| ≥ 10 % count", "thesis_roi": "thesis ROI reading (beside presumed EZ)",
-             "thesis_visual": "thesis visual reading (beside presumed EZ)"}
-    order = ["sequential", "regional_z_flow", "hipp_volume", "regional_z", "voxel_mass", "perfz", "rule", "regional_li", "thesis_roi",
-             "thesis_visual", "thesis", "hipp_volume_cal", "regional_z_cal"]
+             "thesis_visual": "thesis visual reading (beside presumed EZ)",
+             "zfirst": "z-first index (TC)", "zfirst_flow": "z-first index (Flow)", "zfirst_cal": "z-first index, calibrated",
+             "sequential_zfirst": "volume, then z-first index"}
+    order = ["sequential_zfirst", "sequential", "zfirst", "zfirst_flow", "regional_z_flow", "hipp_volume", "regional_z", "voxel_mass", "perfz", "rule",
+             "regional_li", "thesis_roi", "thesis_visual", "thesis", "hipp_volume_cal", "zfirst_cal", "regional_z_cal"]
+    order = [k for k in order if k in set(M.method)]
     M = M.set_index("method").loc[order]
-    fig, ax = plt.subplots(1, 2, figsize=(14.5, 5.6), gridspec_kw=dict(width_ratios=[1.6, 1], wspace=0.06), sharey=True)
+    fig, ax = plt.subplots(1, 2, figsize=(14.5, 5.6 * len(order) / 13), gridspec_kw=dict(width_ratios=[1.6, 1], wspace=0.06), sharey=True)
     a = ax[0]; y = np.arange(len(order))[::-1]
     a.axvline(0.5, color=MUTED, lw=1, ls="--", zorder=0)
     for d, col, dy in (("inhouse", IN, 0.17), ("chalfont", CH, -0.17)):
@@ -769,7 +901,7 @@ def figS_cross_cohort():
          plt.Line2D([0], [0], marker="o", color=CH, lw=1.6, label="external, n = 93 (majority 50/93; 59/93 needed)"),
          plt.Line2D([0], [0], marker="o", color=INK, mfc="white", lw=0, label="open: not above the majority baseline; filled: p < 0.05; n.c. = no call"),
          mpatches.Patch(color="#1a7f4b", label="HS (25)"), mpatches.Patch(color="#9c6ade", label="other lesion (21)"), mpatches.Patch(color="#d08c2b", label="MRI-negative (47)")]
-    fig.legend(handles=h, loc="lower center", ncol=3, frameon=False, fontsize=8.3, bbox_to_anchor=(0.5, -0.1))
+    fig.legend(handles=h, loc="lower center", ncol=3, frameon=False, fontsize=8.3, bbox_to_anchor=(0.5, -0.08))
     fig.savefig(FIG / "figS_cross_cohort.pdf", bbox_inches="tight"); fig.savefig(FIG / "figS_cross_cohort.png", dpi=300, bbox_inches="tight"); plt.close(fig)
     out = BASE / "visual_analysis/cross_cohort"; out.mkdir(parents=True, exist_ok=True)
     import shutil; shutil.copy(FIG / "figS_cross_cohort.png", out / "cross_cohort.png")
@@ -926,4 +1058,6 @@ if __name__ == "__main__":
     figS_cross_cohort()
     figS_viewer_captures()
     figS_region_atlas()
+    figS_zfirst_forms()
+    figS_zfirst_steps()
     print("done")
