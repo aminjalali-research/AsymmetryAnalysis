@@ -555,6 +555,10 @@ def test_miss_analysis_reproduces_published_counts(monkeypatch):
     ms = ma.method_summary().set_index("method")
     assert ms.loc["rule", "wrong"] == 39 and ms.loc["rule", "within_wrong"] == 37
     assert ms.loc["regional_z", "beyond_right"] == 12 and ms.loc["regional_z", "beyond_wrong"] == 2
+    # the volume control range uses the 66 analysed controls (volume_ai.csv also holds 4 staged controls excluded by QC;
+    # with them the 95th percentile was 0.099 instead of the calibrated 0.087 and the counts read 23/29, 25/31; audit 2026-12-09)
+    assert len(ma.controls["hipp_volume"]) == 66 and abs(ms.loc["hipp_volume", "control_cut"] - 0.087) < 0.001
+    assert [int(ms.loc["hipp_volume", c]) for c in ("beyond_right", "beyond_wrong", "within_right", "within_wrong")] == [24, 7, 38, 24]
 
 
 @pytest.mark.skipif(not _HAVE_MISS_INPUTS, reason="needs the in-house pipeline outputs")
@@ -865,3 +869,117 @@ def test_z_first_index_is_the_principal_regional_statistic():
     assert len(C) == 66 and int(called.sum()) == 14 and int((call[called] == R.ez[called]).sum()) == 12
     I = pd.read_csv(ROOT / "ez_analysis_mdt/v2/inhouse/R_patients.csv"); I = I[I.ez.isin(["L", "R"])]
     assert len(I) == 13 and int((np.where(I.Z_all37 < 0, "L", "R") == I.ez).sum()) == 9
+
+
+def test_index_cascade_top_three_indices_end_where_li_ends():
+    """2026-12-09 (user goal): the best three of the 15 indices in the in-house ranking are carried through every later stage.
+    They are selected on the 13 in-house patients, so the external counts are a held-out test of that selection."""
+    import pandas as pd
+    spec = importlib.util.spec_from_file_location("ai_definitions", ROOT / "scripts/audit/ai_definitions.py")
+    ai = importlib.util.module_from_spec(spec); spec.loader.exec_module(ai)
+    sel, top, top_auc = ai.cascade_selection()
+    assert top == ["glass_delta_asymmetry", "simple_difference", "ratio"]
+    assert top_auc == ["cv_ratio", "zscore_asymmetry", "hyperperfusion_ratio"]
+    # in-house orientation = 'negative is left' for all five; for the three carried indices that is lower perfusion on the EZ side,
+    # for the CV ratio it is HIGHER perfusion on the EZ side (a lower mean raises the CV), and that orientation reverses externally
+    assert all(bool(sel.loc[i, "flipped"]) for i in top + top_auc[:2])
+    n_same, full_top, folds = ai.cascade_selection_stability()
+    assert full_top == top and len(folds) == 13 and n_same == 4               # the selection itself is unstable: 4 of 13 leave-one-out samples
+    # the index shapes, on a region pair with known values (L 40, R 50; voxel SD 8 and 10)
+    roi = {"gm_mean": 45.0}
+    for l, r, _ in ai.A.PAIRS:
+        roi[str(l)] = dict(mean=40.0, n=100, sd=8.0); roi[str(r)] = dict(mean=50.0, n=100, sd=10.0)
+    v = {k: ai.pair_values(roi, k)["hippocampus"] for k in ("ratio", "diff", "lr", "glass", "cvr")}
+    assert abs(v["ratio"] - (-10 / 90)) < 1e-12 and v["diff"] == -10 and abs(v["lr"] - (-0.2)) < 1e-12
+    assert abs(v["glass"] - (-1.0)) < 1e-12 and abs(v["cvr"]) < 1e-12        # (40 - 50)/10; (8/40)/(10/50) - 1
+    C = pd.read_csv(ROOT / "ez_analysis_mdt/audit/ai_definitions/index_cascade.csv")
+    def g(index, stage, dataset, statistic, col="correct"):
+        r = C[(C["index"] == index) & C.stage.str.startswith(stage) & (C.dataset == dataset) & (C.statistic == statistic)]
+        assert len(r) == 1, (index, stage, dataset, statistic, len(r)); return r.iloc[0][col]
+    LI, GL, DF, RT = "laterality_index", "glass_delta_asymmetry", "simple_difference", "ratio"
+    # stage 2: index first, then z against controls (external, 93 unilateral)
+    assert [g(i, "2", "chalfont", f"regional_all37/{k}") for i, k in ((LI, "ratio"), (GL, "glass"), (DF, "diff"), (RT, "lr"))] == [61, 61, 60, 62]
+    assert [g(i, "2", "chalfont", f"regional_temporal/{k}") for i, k in ((LI, "ratio"), (GL, "glass"), (DF, "diff"), (RT, "lr"))] == [60, 59, 60, 61]
+    # stage 3: each side referenced to the controls first; the LI shape is the principal index of the manuscript
+    assert [g(i, "3", "chalfont", f"regional_all37/{k}") for i, k in ((LI, "zphi_raw"), (DF, "zdiff_raw"), (RT, "zplr_raw"))] == [65, 63, 61]
+    # stage 4: hippocampal volume first
+    assert [g(i, "4", "chalfont", f"regional_all37/{k}") for i, k in ((LI, "zphi_raw"), (DF, "zdiff_raw"), (RT, "zplr_raw"))] == [67, 66, 63]
+    # stage 5: per voxel
+    assert [g(i, "5", "chalfont", f"voxel8mm_all_t2/{k}") for i, k in ((LI, "ratio"), (DF, "diff"), (RT, "lr"))] == [57, 56, 57]
+    # no carried index differs from LI in a paired test at any external stage; the two top-by-AUC indices fail on the held-out cohort
+    ext = C[C["index"].isin([GL, DF, RT]) & C.stage.str[0].isin(list("2345")) & C.dataset.str.startswith("chalfont")]
+    assert ext.drop_duplicates(["stage", "dataset", "statistic"]).shape[0] >= 40 and ext.p_vs_li.min() > 0.25 and (ext.gained_vs_li - ext.lost_vs_li).abs().max() <= 4
+    # the three are near-copies of LI once referenced to controls (same sign in >= 97 % of subjects), so they cannot end elsewhere
+    s2 = ext[ext.stage.str.startswith("2") & (ext.dataset == "chalfont")]
+    assert s2.sign_agree_with_li.min() >= 0.97 and s2.spearman_with_li.min() >= 0.98
+    # Glass's delta has no z-first form of its own: its stage 3-4 rows are those of the simple difference
+    g3 = C[(C["index"] == GL) & C.stage.str[0].isin(["3", "4"]) & C.statistic.str.contains("zdiff")]
+    assert len(g3) and g3.note.str.contains("shared with simple_difference").all()
+    bad = C[C["index"].isin(["cv_ratio", "zscore_asymmetry"]) & C.stage.str.startswith("2") & (C.dataset == "chalfont")]
+    assert bad.correct.max() <= 46 and bad.p_vs_li.max() < 0.05
+    assert g("cv_ratio", "2", "chalfont", "regional_mesial/cvr", "correct_reversed") == 61    # the in-house orientation, not the signal, fails
+    # degenerate statistics are not reported: a within-subject z-score has zero mean over all pairs
+    z = C[C["index"] == "zscore_asymmetry"]
+    assert not ((z.statistic == "mean_li") | z.statistic.str.contains("all37")).any()
+    # in-house: 13 patients cannot separate the indices (12 of 13 needed to beat the majority side)
+    inh = C[C.stage.str.startswith("2") & (C.dataset == "inhouse")]
+    assert inh.correct.between(6, 9).all()
+
+
+def test_age_reference_bands_and_age_adjustment_do_not_change_the_external_result():
+    """2026-12-09 (user goal): in-house patients are compared with the controls of their own 20-year age band, the external
+    cohort with all 66 controls pooled (pre-specified).  The in-house design applied to the external cohort (bands of 29 and 27
+    controls; unknown age falls back to the pooled band) and an age-regression reference on all controls are sensitivity
+    analyses: no statistic changes significantly; the z-first index falls to the level of the LI-first statistics (60-62 vs 59-62),
+    its changed calls are near-ties, and its control spread grows with age (audited independently the same day)."""
+    import pandas as pd
+    spec = importlib.util.spec_from_file_location("ai_definitions", ROOT / "scripts/audit/ai_definitions.py")
+    ai = importlib.util.module_from_spec(spec); spec.loader.exec_module(ai)
+    # the age-regression z equals the plain z when the controls carry no age trend, and removes a planted trend
+    rng = np.random.default_rng(0); ages = pd.Series(np.linspace(20, 65, 40), index=[f"c{i}" for i in range(40)])
+    noise = rng.normal(0, 1, 40); fr = pd.DataFrame({"a": 50 - 0.5 * ages.values + noise}, index=ages.index)
+    z_young = ai._age_resid_z(fr, ages, pd.Series({"a": 50 - 0.5 * 25}), 25.0)["a"]; z_old = ai._age_resid_z(fr, ages, pd.Series({"a": 50 - 0.5 * 60}), 60.0)["a"]
+    assert abs(z_young) < 0.6 and abs(z_old) < 0.6                       # on the line at either age
+    plain = (50 - 0.5 * 25 - fr.a.mean()) / fr.a.std(ddof=1); assert plain > 1.0        # the pooled z calls the same young subject high
+    assert np.isclose(ai._age_resid_z(fr, ages, pd.Series({"a": 40.0}), float("nan"))["a"], (40.0 - fr.a.mean()) / fr.a.std(ddof=1))   # unknown age: pooled z
+    f = ROOT / "ez_analysis_mdt/audit/ai_definitions/age_reference.csv"
+    if not f.exists():
+        pytest.skip("run scripts/audit/ai_definitions.py --age")
+    S = pd.read_csv(f); D = pd.read_csv(f.with_name("age_reference_diagnostics.csv")).set_index("dataset")
+    def n(ref, scale, definition, ds="chalfont", col="sign_agree"):
+        return S[(S.dataset == ds) & (S.reference == ref) & (S.scale == scale) & (S.definition == definition)].iloc[0][col]
+    # pooled = the published numbers
+    assert [n("pooled", "regional_all37", "zphi_raw"), n("pooled", "regional_temporal", "ratio"), n("pooled", "regional_all37", "ratio")] == [65, 60, 61]
+    assert (n("pooled", "regional_all37", "zphi_raw", col="called_correct"), n("pooled", "regional_all37", "zphi_raw", col="n_called")) == (12, 14)
+    assert n("pooled", "sequential_regional_all37", "zphi_raw") == 67
+    # age bands (the in-house design) and the age-adjusted reference
+    assert [n("bands", "regional_all37", "zphi_raw"), n("bands", "regional_temporal", "ratio"), n("bands", "regional_all37", "ratio")] == [62, 62, 62]
+    assert [n("age_adj", "regional_all37", "zphi_raw"), n("age_adj", "regional_temporal", "ratio"), n("age_adj", "regional_all37", "ratio")] == [60, 59, 59]
+    assert n("bands", "sequential_regional_all37", "zphi_raw") == 65 and n("age_adj", "sequential_regional_all37", "zphi_raw") == 64
+    assert [n("pooled", "voxel8mm_all_t2", "ratio"), n("bands", "voxel8mm_all_t2", "ratio")] == [57, 59]
+    main = S[S.reference.isin(["bands", "age_adj"]) & S.scale.isin(["regional_temporal", "regional_all37", "voxel8mm_all_t2", "sequential_regional_all37", "sequential_regional_temporal"])]
+    assert (main.p_vs_pooled > 0.10).all() and (main.gained_vs_pooled + main.lost_vs_pooled).max() <= 10
+    # every control is scored once; 79 of 93 patients have an age band, 14 fall back to the pooled controls
+    b = S[(S.dataset == "chalfont") & (S.reference == "bands") & (S.scale == "regional_all37") & (S.definition == "zphi_raw")].iloc[0]
+    assert (b.n_CH_20_39, b.n_CH_40_59, b.n_CH_ALL) == (60, 19, 14) and b.control_fp == n("pooled", "regional_all37", "zphi_raw", col="control_fp")
+    d = D.loc["chalfont"]
+    assert (d.n_controls, d.controls_age_known, d.patients_age_known) == (66, 63, 80) and (d.n_CH_20_39, d.n_CH_40_59) == (29, 27)
+    # CBF depends on age in the controls, the asymmetry hardly does: this is why the reference matters little for the side
+    assert d.gm_cbf_rho_age < -0.4 and d.side_cbf_n_p05 >= 70 and d.li_n_p05 <= 8 and d.li_median_abs_rho < 0.2
+    # a subject without a recorded age keeps the pooled statistic end to end (audit finding: no mixture of the two references)
+    P = pd.read_csv(f.with_name("age_reference_per_subject.csv")); P = P[(P.dataset == "chalfont") & (P.scale == "regional_all37") & (P.definition == "zphi_raw") & (P.role == "patient")]
+    unk = P[(P.reference == "age_adj") & (P.band == "age unknown: pooled")].set_index("id").value; pooled = P[P.reference == "pooled"].set_index("id").value
+    assert len(unk) >= 13 and np.allclose(unk.values, pooled.reindex(unk.index).values)
+    # the changed calls are near-ties (threshold of the calibrated call ~1.2), and the z-first index, unlike LI, follows the global offset and age
+    assert d.zfirst_bands_changed_max_abs_pooled < 0.05 and d.zfirst_age_adj_changed_max_abs_pooled < 0.2 and d.li_temporal_bands_changed_max_abs_pooled < 0.15
+    assert d.zfirst_abs_rho_offset_patients < -0.4 and d.li_all37_abs_rho_offset_patients > -0.2
+    assert d.zfirst_pooled_ctrl_sd_40plus > 2 * d.zfirst_pooled_ctrl_sd_20_39 and (d.zfirst_pooled_fp_20_39, d.zfirst_pooled_fp_40plus) == (0, 4) and (d.zfirst_bands_fp_20_39, d.zfirst_bands_fp_40plus) == (2, 2)
+    assert d.offset_bands_median_pct < d.offset_age_adj_median_pct < d.offset_pooled_median_pct < 0
+    # the pre-specified cluster rule re-run at full resolution against the age bands (chain of 2026-12-09): 49 -> 56 of 93, 13 gained and
+    # 6 lost (not significant), fewer controls called and fewer hyperperfusion-dominant maps; 56 is still not above the majority side (59 needed)
+    R = S[(S.dataset == "chalfont") & (S.scale == "voxel_rule_clinical")].set_index("reference")
+    if {"pooled", "bands"} <= set(R.index):
+        assert (int(R.loc["pooled"].sign_agree), int(R.loc["bands"].sign_agree)) == (49, 56)
+        assert (int(R.loc["bands"].gained_vs_pooled), int(R.loc["bands"].lost_vs_pooled)) == (13, 6) and 0.10 < R.loc["bands"].p_vs_pooled < 0.25
+        assert (int(R.loc["pooled"].controls_strong_moderate), int(R.loc["bands"].controls_strong_moderate)) == (44, 37)
+        assert (int(R.loc["pooled"].hyper_dominant), int(R.loc["bands"].hyper_dominant)) == (24, 16)

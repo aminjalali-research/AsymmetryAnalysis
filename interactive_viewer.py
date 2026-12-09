@@ -884,25 +884,25 @@ INHOUSE_SOURCES = BASE_DIR / "Dataset" / "reference_sources.csv"
 MTL_LOBES = ("temporal", "hippocampus", "amygdala")          # the lobes the primary rule votes on (06_)
 # (column, label, short label); methods without data in a cohort are left out
 MISS_METHODS = [
-    ("rule", "#4 primary rule: zAI clusters, clinical tier, temporal priority", "#4 rule"),
-    ("regional_li", "#1 regional LI, temporal signed (Pipeline A, fitted cut)", "#1 LI"),
-    ("regional_z", "regional normative z, temporal mean (sign)", "reg. z"),
-    ("regional_z_cal", "regional normative z, calibrated at 5 % FP", "reg. z cal."),
-    ("regional_z_flow", "regional normative z on plain Flow (sign)", "reg. z Flow"),
-    ("zfirst", "z-first index (z per side, percentile ratio), all 37 pairs (sign)", "z-first"),
-    ("zfirst_cal", "z-first index, calibrated at 5 % FP", "z-first cal."),
-    ("zfirst_flow", "z-first index on plain Flow (sign)", "z-first Flow"),
-    ("voxel_mass", "smoothed voxel hypoperfused mass (sign)", "vox. mass"),
-    ("perfz", "#3 perfusion z: side with more hypoperfused gray matter", "#3 z"),
-    ("thesis", "thesis rule: more temporal regions at |AI| >= 10 %", "thesis"),
-    ("hipp_volume", "hippocampal volume AI, FSL FIRST (sign)", "hipp. vol."),
-    ("hipp_volume_cal", "hippocampal volume AI, calibrated at 5 % FP", "hipp. vol. cal."),
-    ("sequential", "volume call where calibrated, else Flow regional z", "vol.->Flow"),
-    ("sequential_zfirst", "volume call where calibrated, else z-first index", "vol.->z-first"),
+    ("rule", "Cluster rule (pre-specified, clinical tier)", "Cluster rule"),
+    ("regional_li", "Regional laterality index, fitted cut-off", "Regional LI"),
+    ("regional_z", "LI-first regional statistic, temporal", "LI-first"),
+    ("regional_z_cal", "LI-first regional statistic, temporal, calibrated", "LI-first, cal."),
+    ("regional_z_flow", "LI-first regional statistic, temporal, uncorrected flow", "LI-first, flow"),
+    ("zfirst", "Z-first regional index", "Z-first"),
+    ("zfirst_cal", "Z-first regional index, calibrated", "Z-first, cal."),
+    ("zfirst_flow", "Z-first regional index, uncorrected flow", "Z-first, flow"),
+    ("voxel_mass", "Voxel-wise mass", "Voxel mass"),
+    ("perfz", "Perfusion z-score", "Perfusion z"),
+    ("thesis", "Thesis rule (temporal regions at |AI| >= 10 %)", "Thesis rule"),
+    ("hipp_volume", "Hippocampal volume", "Volume"),
+    ("hipp_volume_cal", "Hippocampal volume, calibrated", "Volume, cal."),
+    ("sequential", "Sequential rule: volume, then LI-first statistic, uncorrected flow", "Seq., LI-first"),
+    ("sequential_zfirst", "Sequential rule: volume, then z-first index", "Seq., z-first"),
     # the thesis's own readings of the same in-house scans (Rai 2026, Tables 12-13), made beside the presumed EZ
-    ("thesis_visual", "thesis visual reading (Table 12; presumed EZ known)", "thesis visual"),
-    ("thesis_roi", "thesis ROI reading (Table 12; presumed EZ known)", "thesis ROI"),
-    ("thesis_voxel", "thesis voxel-wise reading (Table 13; presumed EZ known)", "thesis voxel"),
+    ("thesis_visual", "Thesis visual reading (presumed EZ known)", "Thesis visual"),
+    ("thesis_roi", "Thesis regional reading (presumed EZ known)", "Thesis regional"),
+    ("thesis_voxel", "Thesis voxel-wise reading (presumed EZ known)", "Thesis voxel"),
 ]
 DERIVED_METHODS = {"regional_z_cal", "zfirst_cal", "hipp_volume_cal", "sequential", "sequential_zfirst"}   # thresholded or combined versions
 UNBLINDED_METHODS = {"thesis_visual", "thesis_roi", "thesis_voxel"}   # readings that knew the presumed EZ
@@ -1334,7 +1334,10 @@ class MissAnalysis:
                 c["sequential_zfirst"] = [v if v != "-" else f for v, f in zip(c["hipp_volume_cal"], c["zfirst"])]
                 self.controls["zfirst_flow"] = _loo_values(BASE_DIR / "ez_analysis_mdt/audit/flow_variant", "Z_all37")
             self.controls.update(regional_z_flow=_loo_values(BASE_DIR / "ez_analysis_mdt/audit/flow_variant", "R_temporal"),
-                                 hipp_volume=H.loc[H["group"] == "control", "hipp_ai"].to_numpy(dtype=float))
+                                 # the 66 analysed controls only: volume_ai.csv also holds the four staged controls excluded by QC
+                                 # (C025_retest, C032, C047, C051); with them the 95th percentile drifts from 0.087 to 0.099
+                                 hipp_volume=H.loc[(H["group"] == "control") & H.index.isin(
+                                     _pd.read_csv(BASE_DIR / "ez_analysis_mdt/v2/chalfont/R_loo_controls.csv")["id"]), "hipp_ai"].to_numpy(dtype=float))
             qc = BASE_DIR / RESULTS_ROOT / "lateralization" / "eval_qc_flagged.csv"
             flagged = set(_pd.read_csv(qc).query("tier == 'clinical'")["id"]) if qc.exists() else set()
             c["qc_flag"] = [pid in flagged for pid in c.index]
@@ -1623,7 +1626,7 @@ class MissAnalysis:
             sp.set_visible(False)
         ax.set_title(f"{COHORT_NAME[self.dataset]}: every method's call. Green = reference side, red = other side, "
                      "grey = no call;\nrows sorted by the number of methods right (hardest first); * = missed by the "
-                     "primary rule; below the line: bilateral / unclear (call coloured by side)", fontsize=6.5, pad=34)
+                     "cluster rule; below the line: bilateral / unclear (call coloured by side)", fontsize=6.5, pad=34)
         return _save(fig, out)
 
     def fig_control_range(self, out):
@@ -1858,10 +1861,10 @@ class MissAnalysis:
         src = INHOUSE_SOURCE_COLS if self.dataset == "inhouse" else CHALFONT_SOURCE_COLS
         names = {m: s for m, _, s in self.methods}
         cols = [(k, t, "src") for k, t in src] + [("ref", "reference", "ref")] + [(m, names[m], "m") for m in self.core]
-        cols += [(k, t, "m") for k, t in (("rule_extreme_only", "#4 rule, |z| >= 2 only"),
-                                          ("rule_offset_removed", "#4 rule, offset removed"),
-                                          ("regional_z_cal", "reg. z calibrated"),
-                                          ("hipp_volume_cal", "hipp. vol. calibrated")) if k in b]
+        cols += [(k, t, "m") for k, t in (("rule_extreme_only", "Cluster rule, |z| >= 2 only"),
+                                          ("rule_offset_removed", "Cluster rule, offset removed"),
+                                          ("regional_z_cal", "LI-first, calibrated"),
+                                          ("hipp_volume_cal", "Volume, calibrated")) if k in b]
         cols += [(f"{m}_code", names[m], "m") for m, _, _ in self.methods if m in UNBLINDED_METHODS]
         ranged = self.ranged
         fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(1.3 + 0.55 * len(cols), 0.3 * len(ids) + 4.4), dpi=200,
@@ -2154,8 +2157,8 @@ class MissAnalysis:
         if self.dataset == "inhouse" and "thesis_visual" in self.c:
             t = self.c[["ref", "thesis_visual_code", "thesis_roi_code", "thesis_voxel_code", "thesis_asl_useful", "rule",
                         "regional_z", "n_right"]].reset_index()
-            t.columns = ["id", "reference", "thesis visual", "thesis ROI", "thesis voxel", "thesis: ASL useful",
-                         "#4 rule (blind)", "reg. z (blind)", "blind methods right"]
+            t.columns = ["id", "reference", "thesis visual", "thesis regional", "thesis voxel", "thesis: ASL useful",
+                         "cluster rule (blind)", "LI-first statistic (blind)", "blind methods right"]
             ok = {m: int((u[f"{m}_ok"] == 1).sum()) for m in UNBLINDED_METHODS}
             L += ["", "### How the thesis read the same scans", "",
                   "The thesis (Rai 2026) read every scan visually, by regional asymmetry and voxel-wise (Tables 12-13), "

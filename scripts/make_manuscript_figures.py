@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Manuscript figures (Clinical Neurophysiology submission).
 
-Fig. 1  Pipeline overview (schematic).
-Fig. 2  Calibration of the voxel-wise asymmetry z-score before and after
-        left-right symmetric registration (per patient).
-Fig. 3  Representative cases: clusters surviving the clinical tier
-        (|zAI| >= 4, >= 100 voxels, 37-ROI scope) coloured by the
-        direction-of-abnormality class, on the symmetric T1 template.
+Main text (function -> figure): fig1_schematic -> Fig. 1 (framework, z first); fig_study_workflow -> Fig. 2 (the study at a
+glance: regions, indices, aggregation, thresholding, clusters, rule, side call, results); fig4_enhanced -> Fig. 3 (z-first
+regional index per patient); fig5_sens_spec -> Fig. 4 (sensitivity / specificity / localization); fig3_cases -> Fig. 5
+(representative cases).  fig2_calibration (symmetric-registration calibration) is supplementary Fig. S7 since 2026-12-09;
+the other figS_* functions and fig5_external_cohort (Fig. S1) are supplementary.  File names keep their old numbers.
 
 Outputs to manuscript/figures/.
 """
@@ -46,12 +45,13 @@ plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9})
 
 # --------------------------------------------------------------------------
 def fig1_schematic():
-    """Pipeline overview: inputs -> common preprocessing -> regional pipeline (laterality index, then the
-    control-referenced z-first index) and voxel-wise pipeline (asymmetry z, direction) -> outputs -> reference."""
+    """Framework overview: inputs -> common preprocessing -> regional and voxel-wise pipelines, both z first (each side
+    referenced to the controls, then the sides compared) -> side call scored on controls -> outputs -> reference.
+    The pre-specified analyses that compare the sides first (LI scores, z_AI clusters) are not drawn: see figS_workflow."""
     plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"],
                          "mathtext.fontset": "custom", "mathtext.rm": "Liberation Sans",
                          "mathtext.it": "Liberation Sans:italic", "mathtext.bf": "Liberation Sans:bold"})
-    fig = plt.figure(figsize=(7.2, 5.8))
+    fig = plt.figure(figsize=(7.2, 5.5))
     ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, 100); ax.set_ylim(0, 100); ax.axis("off")
     EC, INK, MUTED = "#4a4a4a", "#1f1f1f", "#555555"
 
@@ -108,61 +108,211 @@ def fig1_schematic():
     arrow(29, 92.5, 33.5, 92.5); arrow(71, 92.5, 66.5, 92.5)
 
     # split to the two pipelines
-    line(50, 86, 50, 82.5); line(24, 82.5, 76, 82.5)
-    arrow(24, 82.5, 24, 79.5); arrow(76, 82.5, 76, 79.5)
+    line(50, 86, 50, 81); line(24, 81, 76, 81)
+    arrow(24, 81, 24, 77.5); arrow(76, 81, 76, 77.5)
 
-    # ---- row 2: pipelines ----------------------------------------------------
-    box(2, 53.5, 45, 26, "A   Regional pipeline",
+    # ---- row 2: the two pipelines, both z first ------------------------------
+    box(2, 46.5, 45, 31, "Regional pipeline (z first)",
         ["37 homologous region pairs: hippocampus, amygdala,",
          "thalamus and 34 Desikan–Killiany cortical regions;",
          "mean CBF per region $i$ and side $s$",
-         "LI$_i$ = (CBF$_{L,i}$ − CBF$_{R,i}$) / (CBF$_{L,i}$ + CBF$_{R,i}$) and 14 further indices,",
-         "9 aggregation scores (sides compared first, no controls)"],
+         "each side vs controls:  $z_{s,i}$ = (CBF$_{s,i}$ − μ$_{s,i}$) / σ$_{s,i}$ ,  $P_{s,i}$ = Φ($z_{s,i}$)",
+         "then the two sides:  AI$_{z,i}$ = ($P_{L,i}$ − $P_{R,i}$) / ($P_{L,i}$ + $P_{R,i}$)",
+         "against the controls' AI$_z$:  $z_{\\mathrm{AI}_z,i}$ = (AI$_{z,i}$ − μ$_{\\mathrm{AI}_z,i}$) / σ$_{\\mathrm{AI}_z,i}$",
+         "index:  $\\bar{z}_{\\mathrm{AI}_z}$ = mean of $z_{\\mathrm{AI}_z,i}$ over the 37 pairs"],
         TEAL, TEAL_H, fs=7.1)
-    box(53, 53.5, 45, 26, "B   Voxel-wise pipeline",
-        ["as run:  AI(v) = 200 [CBF(v) − CBF(v̄)] / [CBF(v) + CBF(v̄)],  v̄ = mirror",
-         "$z_{\\mathrm{AI}}$(v) = [AI(v) − μ$_{\\mathrm{AI}}$(v)] / σ$_{\\mathrm{AI}}$(v);  age-band controls, gray matter",
-         "clusters: clinical tier |$z_{\\mathrm{AI}}$| ≥ 4, ≥ 100 voxels (51 mm³);",
-         "research ≥ 3 / ≥ 50; surgical ≥ 5 / ≥ 200; native ≥ 20 voxels",
-         "z first (8-mm maps):  $z$(v) = [CBF(v) − μ(v)] / σ(v),  $P$(v) = Φ($z$(v)),",
-         "AI$_z$(v) = [$P$(v) − $P$(v̄)] / [$P$(v) + $P$(v̄)],  then $z$ against the controls' AI$_z$"],
+    box(53, 46.5, 45, 31, "Voxel-wise pipeline (z first)",
+        ["CBF smoothed (8 mm) on a mirror-symmetric grid;",
+         "$v$ = voxel, $\\bar{v}$ = its mirror; gray matter of the 37 pairs",
+         "each voxel vs controls:  $z$($v$) = [CBF($v$) − μ($v$)] / σ($v$),  $P$($v$) = Φ($z$($v$))",
+         "then voxel and mirror:  AI$_z$($v$) = [$P$($v$) − $P$($\\bar{v}$)] / [$P$($v$) + $P$($\\bar{v}$)]",
+         "against the controls' AI$_z$:  $z_{\\mathrm{AI}_z}$($v$) = [AI$_z$($v$) − μ$_{\\mathrm{AI}_z}$($v$)] / σ$_{\\mathrm{AI}_z}$($v$)",
+         "mass per hemisphere $h$:  $M_h$ = Σ |$z_{\\mathrm{AI}_z}$($v$)| over $z_{\\mathrm{AI}_z}$($v$) ≤ −2",
+         "index:  LI$_M$ = ($M_R$ − $M_L$) / ($M_L$ + $M_R$)"],
         GREEN, GREEN_H, fs=7.1)
 
-    # ---- row 3: control-referenced index (A) and direction inference (B) ----
-    arrow(24, 53.5, 24, 49.5); arrow(76, 53.5, 76, 49.5)
-    box(2, 30, 45, 19.5, "Control-referenced regional index (z first)",
-        ["each side vs controls:  $z_{s,i}$ = (CBF$_{s,i}$ − μ$_{s,i}$) / σ$_{s,i}$ ,  $P_{s,i}$ = Φ($z_{s,i}$)",
-         "then the two sides:  AI$_{z,i}$ = ($P_{L,i}$ − $P_{R,i}$) / ($P_{L,i}$ + $P_{R,i}$)",
-         "$\\bar{z}_{\\mathrm{AI}_z}$ = mean over the 37 pairs of (AI$_{z,i}$ − μ$_{\\mathrm{AI}_z,i}$) / σ$_{\\mathrm{AI}_z,i}$",
-         "side = sign (negative: left); call if beyond 95 % of controls;",
-         "sequential rule: hippocampal volume asymmetry read first"],
+    # ---- row 3: one decision for both pipelines -----------------------------
+    line(24, 46.5, 24, 43.2); line(76, 46.5, 76, 43.2); line(24, 43.2, 76, 43.2); arrow(50, 43.2, 50, 40.2)
+    box(2, 26.2, 96, 14, "Side call, scored on controls",
+        ["side = sign of the index (negative: left lower);  calibrated call only if |index| ≥ 95th percentile of leave-one-out controls",
+         "sequential rule (external cohort): hippocampal volume asymmetry (FSL FIRST) decides when it exceeds its control range,",
+         "the regional index otherwise"],
         VIOLET, VIOLET_H, fs=7.1)
-    box(53, 30, 45, 19.5, "Direction of abnormality (per cluster)",
-        ["per-side perfusion z vs controls; |z| ≥ 2 = deviating side",
-         "hypo  /  hyper  /  mixed  /  subtle",
-         "predicted side = deviating hemisphere; mirrored pairs counted once",
-         "the perfusion z-score is also scored on its own"],
-        ROSE, ROSE_H, fs=7.1)
 
     # ---- row 4: outputs ----------------------------------------------------
-    arrow(24, 30, 24, 25.5); arrow(76, 30, 76, 25.5)
-    box(2, 15.5, 45, 10, None,
-        ["Lateralization score per patient: sign and calibrated call;",
-         "ROC, bootstrap CI, leave-one-out controls and cross-validation"],
+    line(50, 26.2, 50, 23.4); line(24, 23.4, 76, 23.4); arrow(24, 23.4, 24, 20.6); arrow(76, 23.4, 76, 20.6)
+    box(2, 11.2, 45, 9.4, None,
+        ["Lateralization per patient: side, calibrated call or no call;",
+         "agreement, balanced accuracy, AUC with bootstrap CI"],
         "white", GREY_H, align="center", fs=7.3)
-    box(53, 15.5, 45, 10, None,
-        ["Patient report: side, call strength (strong / moderate / weak),", "lobe of largest clusters, direction class"],
+    box(53, 11.2, 45, 9.4, None,
+        ["Direction and location: each side's own $z$ gives hypo- ($z$ ≤ −2)",
+         "or hyperperfusion ($z$ ≥ 2); regions ranked by control percentile"],
         "white", GREY_H, align="center", fs=7.3)
 
     # ---- row 5: reference standard ------------------------------------------
-    line(24, 15.5, 24, 12.3); line(76, 15.5, 76, 12.3); line(24, 12.3, 76, 12.3); arrow(50, 12.3, 50, 9.2)
-    box(4, 1.2, 92, 8, None,
-        ["Reference standard: multidisciplinary-team (MDT) side in 13 unilateral patients (8 L, 5 R); agreement and balanced accuracy",
-         "vs. the majority side; every call scored on leave-one-out controls. External test: 99 Chalfont patients (93 unilateral), 66 same-scanner controls"],
+    line(24, 11.2, 24, 9.7); line(76, 11.2, 76, 9.7); line(24, 9.7, 76, 9.7); arrow(50, 9.7, 50, 7.4)
+    box(4, 0.6, 92, 6.8, None,
+        ["Reference standard: multidisciplinary-team (MDT) side in 13 unilateral patients (8 L, 5 R), compared with the majority side;",
+         "external test: 99 Chalfont patients (93 unilateral) with 66 same-scanner controls"],
         GREY, GREY_H, align="center", fs=6.9)
 
     fig.savefig(FIG / "fig1_pipeline_overview.png", dpi=300, bbox_inches="tight", pad_inches=0.04)
     fig.savefig(FIG / "fig1_pipeline_overview.pdf", bbox_inches="tight", pad_inches=0.04)
+    plt.close(fig)
+
+
+def fig_study_workflow():
+    """Study at a glance, for a reader new to the topic: question -> data -> common space -> the two routes with every component
+    (regions, asymmetry indices, aggregation, control reference | asymmetry map, thresholding, clusters and tiers, direction and
+    rule) -> side call checked on controls -> scoring -> findings.  Same drawing style as fig1_schematic.  Every result is read
+    from the output tables (multimetric_comparison.csv, first_chalfont/results_zfirst.csv, the thresholding summary and
+    ai_definitions/index_cascade.csv); only the cohort sizes are constants."""
+    plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"],
+                         "mathtext.fontset": "custom", "mathtext.rm": "Liberation Sans",
+                         "mathtext.it": "Liberation Sans:italic", "mathtext.bf": "Liberation Sans:bold"})
+    H_IN = 8.8
+    fig = plt.figure(figsize=(7.2, H_IN))
+    ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, 100); ax.set_ylim(0, 100); ax.axis("off")
+    EC, INK, MUTED = "#4a4a4a", "#1f1f1f", "#555555"
+    TH, LN, PADY = 3.3, 1.62, 1.35                     # title bar, one text line, vertical padding (axis units)
+
+    def box(x, ytop, w, title, lines, fc, hc, fs=7.0, tfs=7.9, align="left", badge=None, h=None):
+        h = h or ((TH if title else 0) + LN * len(lines) + PADY); y = ytop - h
+        ax.add_patch(mpatches.FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=1.0", fc=fc, ec=EC, lw=0.8, zorder=2))
+        top = ytop
+        if title:
+            ax.add_patch(mpatches.FancyBboxPatch((x, ytop - TH), w, TH, boxstyle="round,pad=0,rounding_size=1.0", fc=hc, ec="none", zorder=3))
+            ax.add_patch(mpatches.Rectangle((x, ytop - TH), w, TH / 2, fc=hc, ec="none", zorder=3))
+            tx = x + 1.5
+            if badge:
+                bw = 2.9 if len(badge) == 1 else 4.3
+                ax.add_patch(mpatches.FancyBboxPatch((x + 1.0, ytop - TH + 0.55), bw, TH - 1.1, boxstyle="round,pad=0,rounding_size=0.8",
+                                                     fc=INK, ec="none", zorder=4))
+                ax.text(x + 1.0 + bw / 2, ytop - TH / 2 - 0.03, badge, ha="center", va="center", fontsize=6.9, fontweight="bold", color="white", zorder=5)
+                tx = x + 1.0 + bw + 1.1
+            ax.text(tx, ytop - TH / 2, title, ha="left", va="center", fontsize=tfs, fontweight="bold", color=INK, zorder=4)
+            top = ytop - TH
+        if align == "left":
+            ax.text(x + 1.5, (top + y) / 2, "\n".join(lines), ha="left", va="center", fontsize=fs, color=INK, linespacing=1.45, zorder=4)
+        else:
+            ax.text(x + w / 2, (top + y) / 2, "\n".join(lines), ha="center", va="center", fontsize=fs, color=INK, linespacing=1.45, zorder=4)
+        return y
+
+    def arrow(x0, y0, x1, y1):
+        ax.annotate("", xy=(x1, y1), xytext=(x0, y0), zorder=1,
+                    arrowprops=dict(arrowstyle="-|>", lw=0.9, color=EC, shrinkA=0, shrinkB=0, mutation_scale=8))
+
+    def line(x0, y0, x1, y1):
+        ax.plot([x0, x1], [y0, y1], color=EC, lw=0.9, zorder=1, solid_capstyle="round")
+
+    BLUE, BLUE_H = "#e4edf7", "#c6d8ec"
+    AMBER, AMBER_H = "#fbf1dc", "#f1dcad"
+    TEAL, TEAL_H = "#e1f0ec", "#b9dcd2"
+    GREEN, GREEN_H = "#e8f1df", "#c7ddb4"
+    ROSE, ROSE_H = "#f9e6e0", "#efc5b8"
+    GREY, GREY_H = "#f3f3f3", "#dcdcdc"
+    VIOLET, VIOLET_H = "#ece6f4", "#cbbce4"
+
+    # ---- numbers, read from the outputs ------------------------------------------------------------------------------------
+    mm = pd.read_csv(BASE / "ez_analysis_mdt/v2/chalfont/multimetric_comparison.csv").set_index("method")
+    zf, rule, maj = mm.loc["z-first all-37 index, sign (always calls)"], mm.loc["voxel rule, clinical tier (any call)"], mm.loc["always majority side"]
+    ctl_called = float(mm.loc["voxel rule, strong+moderate calls only", "control_fp_rate"]); n = int(zf["n"])
+    sq = pd.read_csv(BASE / "ez_analysis_mdt/audit/first_chalfont/results_zfirst.csv").set_index("rule").loc["sequential, then sign of regional z-bar (always calls)"]
+    cov = pd.read_csv(BASE / "results_zscore/asymmetry/summary/all_patients_method_summary.csv")
+    cov = cov[~cov.method.str.startswith("M10")].groupby("method").coverage_pct.mean()          # M10 = random baseline
+    C = pd.read_csv(BASE / "ez_analysis_mdt/audit/ai_definitions/index_cascade.csv")
+    top3 = C[(C.carried == "top 3 + LI") & (C["index"] != "laterality_index") & C.stage.str[0].isin(list("2345")) & (C.dataset == "chalfont")]
+    spread = int((top3.gained_vs_li - top3.lost_vs_li).abs().max()); p_min = float(top3.p_vs_li.min())
+
+    # ---- the question -------------------------------------------------------------------------------------------------------
+    y = box(2, 99.7, 96, None,
+            ["Question: in drug-resistant focal epilepsy, does the left–right difference in brain blood flow on ASL MRI point to",
+             "the hemisphere that generates the seizures, once it is judged against the same difference in healthy people?"],
+            GREY, GREY_H, align="center", fs=7.3)
+    arrow(50, y, 50, y - 1.7)
+
+    # ---- 1-2: data and common space ------------------------------------------------------------------------------------------
+    r1 = y - 1.7
+    box(2, r1, 29.5, "Patients", ["in-house: 17 (13 with a one-sided focus)", "external: 99 (93 one-sided), other scanner",
+                                  "blood-flow map (CBF, ASL) + T1 MRI"], BLUE, BLUE_H, fs=6.8, badge="1")
+    yb = box(35.2, r1, 29.6, "One symmetric space", ["every brain warped to a left–right", "symmetric template: voxel $v$ and its",
+                                                     "mirror $\\bar{v}$ are the same place on both sides"], AMBER, AMBER_H, fs=6.8, badge="2")
+    box(68.5, r1, 29.5, "Healthy controls", ["in-house: 180 from the HCP, other scanners", "external: 66 on the patients' scanner",
+                                             "they define how asymmetric a normal brain is"], BLUE, BLUE_H, fs=6.8, badge="1")
+    ym = (r1 + yb) / 2
+    arrow(31.5, ym, 35.2, ym); arrow(68.5, ym, 64.8, ym)
+    line(50, yb, 50, yb - 1.3); line(25.25, yb - 1.3, 74.75, yb - 1.3)
+    lane_top = yb - 5.3
+    arrow(25.25, yb - 1.3, 25.25, lane_top + 2.3); arrow(74.75, yb - 1.3, 74.75, lane_top + 2.3)
+    ax.text(25.25, lane_top + 1.15, "A  Regional route: one value per brain region", ha="center", va="center", fontsize=7.9, fontweight="bold", color="#1d5c4d")
+    ax.text(74.75, lane_top + 1.15, "B  Voxel-wise route: a map of the whole brain", ha="center", va="center", fontsize=7.9, fontweight="bold", color="#3f6b1f")
+
+    # ---- 3: the two routes, four components each -------------------------------------------------------------------------------
+    GAP = 1.75
+    def lane(x, steps, fc, hc):
+        yy = lane_top
+        for k, (badge, title, lines) in enumerate(steps):
+            yy2 = box(x, yy, 46.5, title, lines, fc, hc, fs=6.8, badge=badge)
+            if k < len(steps) - 1:
+                arrow(x + 23.25, yy2, x + 23.25, yy2 - GAP)
+            yy = yy2 - GAP
+        return yy2
+    ya = lane(2, [
+        ("A1", "Regions", ["37 left–right pairs: hippocampus, amygdala, thalamus and",
+                           "34 cortical regions (Desikan–Killiany atlas);",
+                           "mean blood flow $L_i$ and $R_i$ of pair $i$"]),
+        ("A2", "Asymmetry index", ["15 formulas; principal:  LI$_i$ = ($L_i$ − $R_i$) / ($L_i$ + $R_i$)",
+                                   "the 3 best-ranked ($L_i$ − $R_i$ ;  $L_i$ / $R_i$ ;  Glass's Δ) were carried",
+                                   f"through every later step: results within {spread} of {n} patients of LI"]),
+        ("A3", "Aggregation", ["37 values → one score per patient; 9 scores, e.g.",
+                               "$S$ = Σ LI$_i$ |LI$_i$| / Σ |LI$_i$|  over all, temporal or mesial pairs;",
+                               "its sign names the side with the lower blood flow"]),
+        ("A4", "Reference to controls", ["is this asymmetry larger than in healthy people?",
+                                         "$z$ of every region against the controls, then the index",
+                                         "$\\bar{z}_{\\mathrm{AI}_z}$ = mean over the 37 pairs (z first, Fig. 1)"]),
+    ], TEAL, TEAL_H)
+    yb2 = lane(51.5, [
+        ("B1", "Asymmetry map", ["AI($v$) = 200 [CBF($v$) − CBF($\\bar{v}$)] / [CBF($v$) + CBF($\\bar{v}$)]",
+                                 "$z_{\\mathrm{AI}}$($v$) = [AI($v$) − μ($v$)] / σ($v$),  μ and σ from the controls",
+                                 "of the patient's age band"]),
+        ("B2", "Thresholding", ["which voxels count as abnormal? 13 methods: fixed |$z$|,",
+                                "FDR, Bonferroni, TFCE, random field, permutation, mixture,",
+                                f"Otsu, quality masks; they keep {cov.min():.1f}–{cov.max():.0f} % of the map"]),
+        ("B3", "Clusters and tiers", ["connected voxels (≥ 50) at |$z_{\\mathrm{AI}}$| ≥ 1.96; a cluster and its",
+                                      "mirror image count once; research, clinical and surgical",
+                                      "tiers keep clusters with a peak |$z_{\\mathrm{AI}}$| ≥ 3, 4 and 5"]),
+        ("B4", "Direction and decision rule", ["each side's own $z$ against controls: hypo-, hyperperfused,",
+                                               "mixed or subtle; rule: temporal clusters first, the side with",
+                                               "more cluster volume → strong, moderate or weak call"]),
+    ], GREEN, GREEN_H)
+    assert abs(ya - yb2) < 0.2, (ya, yb2)                     # the two lanes end at the same height
+
+    # ---- 4: side call, checked on controls --------------------------------------------------------------------------------------
+    line(25.25, ya, 25.25, ya - 1.4); line(74.75, ya, 74.75, ya - 1.4); line(25.25, ya - 1.4, 74.75, ya - 1.4); arrow(50, ya - 1.4, 50, ya - 2.9)
+    y4 = box(2, ya - 2.9, 96, "Call a side, and check the call on healthy controls",
+             ["side = sign of the statistic (the side with the lower blood flow is the suspected one); a confident call only beyond the",
+              "range of 95 % of the controls; every rule is also run on each control, where any call is a false positive;",
+              "hippocampal volume (T1, FSL FIRST) can be read first and the perfusion index used when it is normal (sequential rule)"],
+             VIOLET, VIOLET_H, fs=6.9, badge="3")
+    arrow(50, y4, 50, y4 - 1.7)
+    y5 = box(2, y4 - 1.7, 96, "Score against the reference side",
+             ["reference = side agreed by the epilepsy team (in-house; invasive recording or histology in 5) or the clinical consensus and",
+              "resection (external); counts of agreement, balanced accuracy and the 'always the majority side' baseline, with confidence intervals"],
+             GREY, GREY_H, fs=6.9, badge="4")
+    arrow(50, y5, 50, y5 - 1.7)
+    box(2, y5 - 1.7, 96, "What came out (external cohort)",
+        [f"A, control-referenced regional index: correct side in {int(zf['correct_calls'])} of {n} (balanced accuracy {zf['balanced_acc']:.2f}); "
+         f"with hippocampal volume first {int(sq['correct'])} of {n} ({sq['balanced']:.2f})",
+         f"B, cluster rule: correct side in {int(rule['correct_calls'])} of {n} ({rule['balanced_acc']:.2f}), no better than the majority side "
+         f"({int(maj['correct_calls'])} of {n}); it calls a side in {100 * ctl_called:.0f} % of healthy controls",
+         "why: averaging over a region and controls from the same scanner lower the noise; 13 in-house patients cannot separate the methods"],
+        ROSE, ROSE_H, fs=6.9, badge="5")
+    print(f"fig_study_workflow: z-first {int(zf['correct_calls'])}/{n} ({zf['balanced_acc']:.2f}), sequential {int(sq['correct'])}/{n} ({sq['balanced']:.2f}), "
+          f"rule {int(rule['correct_calls'])}/{n} ({rule['balanced_acc']:.2f}), majority {int(maj['correct_calls'])}, controls called {ctl_called:.2f}, "
+          f"coverage {cov.min():.1f}-{cov.max():.1f} %, top-3 spread {spread} (min p {p_min:.2f}), bottom y = {y5 - 1.7 - (TH + 3 * LN + PADY):.1f}")
+    fig.savefig(FIG / "fig_study_workflow.png", dpi=300, bbox_inches="tight", pad_inches=0.04)
+    fig.savefig(FIG / "fig_study_workflow.pdf", bbox_inches="tight", pad_inches=0.04)
     plt.close(fig)
 
 
@@ -246,7 +396,7 @@ def case_montage(cases, out_name, root: Path | None = None, z_mm=(-24, -12, 0, 1
     """Lightbox montage in the style of PET/ASL z-map papers: axial slices at fixed MNI z (mm) plus one
     coronal slice through the hippocampi, T1 background, the signed z_AI of surviving clinical-tier
     clusters shown as a continuous colour (cool = hypoperfused side, warm = hyperperfused side,
-    grey = subtle), colour bars, L/R markers, neurological orientation (image left = left hemisphere).
+    gray = subtle), colour bars, L/R markers, neurological orientation (image left = left hemisphere).
     cases: list of (patient_id, row_label)."""
     plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"]})
     img = nib.load(str(T1)); aff = img.affine; t1 = img.get_fdata(); t1 = t1 / np.percentile(t1[t1 > 0], 99)
@@ -294,7 +444,7 @@ def case_montage(cases, out_name, root: Path | None = None, z_mm=(-24, -12, 0, 1
     cax1.set_title("hyper\n$|z_{\\mathrm{AI}}|$", fontsize=5.8, pad=3); cax2.set_title("hypo\n$|z_{\\mathrm{AI}}|$", fontsize=5.8, pad=3)
     for cax in (cax1, cax2):
         cax.tick_params(labelsize=5.5, length=2)
-    fig.text(0.5, 0.015, "Neurological convention (image left = left hemisphere); clinical tier (peak $|z_{\\mathrm{AI}}| \\geq 4$, $\\geq$ 100 voxels, 37 region pairs); one member per mirrored pair, drawn in the hemisphere assigned by the direction rule; grey = subtle",
+    fig.text(0.5, 0.015, "Neurological convention (image left = left hemisphere); clinical tier (peak $|z_{\\mathrm{AI}}| \\geq 4$, $\\geq$ 100 voxels, 37 region pairs); one member per mirrored pair, drawn in the hemisphere assigned by the direction rule; gray = subtle",
              ha="center", fontsize=5.8, color="#444444")
     if title:
         fig.suptitle(title, fontsize=8, y=0.985)
@@ -552,10 +702,10 @@ def fig5_external_cohort():
          "excluded: 3 controls (+1 retest duplicate), 1 patient (technical)",
          "flagged, kept: 2 patients with global L/R imbalance; 3 registration flags"], AMBER, AMBER_H)
     box(52, 66.5, 46, 15.5, "Analyzed cohort",
-        ["66 controls: age 41 \u00b1 13 y (19\u201366; recorded for 63), 12 women / 13 men (41 not recorded)",
-         "99 patients: age 35 \u00b1 9 y (19\u201360; recorded for 85), 31 women / 37 men (31 n.r.); lesional 47 / MRI-negative 52",
-         "side L 43 / R 50 / bilateral 6;  lobe: temporal 51, frontal 22,",
-         "multilobar 24, parietal 1, occipital 1;  hippocampal sclerosis 22",
+        ["66 controls: 41 \u00b1 13 y (19\u201366; n = 63); 12 women / 13 men (n = 25)",
+         "99 patients: 35 \u00b1 9 y (19\u201360; n = 85); 31 women / 37 men (n = 68)",
+         "lesional 47 (hippocampal sclerosis 22) / MRI-negative 52",
+         "side L 43 / R 50 / bilateral 6;  temporal 51, frontal 22, other 26",
          "reference: resected 12 / lesion + MDT 35 / clinical hypothesis 52"], GREEN, GREEN_H)
 
     # ---- row 3: processing --------------------------------------------------------------
@@ -563,7 +713,7 @@ def fig5_external_cohort():
     box(2, 46.5, 96, 13, "Identical processing to the in-house pipeline",
         ["ASL \u2192 T1 rigid (FSL flirt)  \u2192  T1 \u2192 left\u2013right symmetric template (flirt + fnirt, 0.8 mm)  \u2192  CBF resampled once",
          "no FreeSurfer: gray matter and the 37 region pairs from a fixed template atlas (voxel-wise mode of the 180 HCP control parcellations)",
-         "normative reference: the 66 controls pooled (too few for age bands); every control also scored leave-one-out as a pseudo-patient"], AMBER, AMBER_H)
+         "normative reference: the 66 controls pooled, as pre-specified (age bands of 27\u201329 tested as a sensitivity analysis); every control also scored leave-one-out"], AMBER, AMBER_H)
 
     # ---- row 4: analyses --------------------------------------------------------------
     arrow(24, 46.5, 24, 42.5); arrow(76, 46.5, 76, 42.5)
@@ -673,19 +823,19 @@ def figS_workflow():
     line(20, 27, 20, 22.5); line(66, 27, 66, 22.5); line(20, 22.5, 66, 22.5); arrow(43, 22.5, 43, 19.5)
     box(2, 8, 47, 11.5, "Audit (scripts/audit/, docs/audit/)",
         ["voxel_noise_budget.py [fwhm]: control SD of AI by region and scale",
-         "ai_definitions.py: index forms, z first per region and per voxel (8-mm maps)",
+         "ai_definitions.py: index forms, z first (region, 8-mm voxel); --cascade top indices; --age reference",
+         "volume_ai_chalfont.py: FIRST volumes, sequential rule;  multimetric_comparison.py --cross",
          "symreg/check_full_calibration.py: GM % |z_AI| >= 1.96 per patient",
-         "perfusion_z_lateralization.py --dataset: analysis 3 (CBF z) on its own,",
-         "   lobe-level localization of analyses 3 and 4  ->  ez_analysis_mdt/perfz/",
-         "docs/audit/METHODS_AUDIT_2026-10-20.md: findings and decisions"], ROSE, ROSE_H, fs=5.2)
+         "perfusion_z_lateralization.py: analysis 3 on its own, lobe and region localization  ->  perfz/",
+         "interactive_viewer.py --misses: every call per patient;  docs/audit/METHODS_AUDIT_2026-10-20.md"], ROSE, ROSE_H, fs=5.2)
     box(51, 8, 47, 11.5, "Manuscript outputs (scripts/make_manuscript_figures.py)",
-        ["Fig. 1 framework; Fig. 2 z-first index (v2 CSVs); Fig. 3 sensitivity /",
-         "   specificity / localization; Fig. 4 calibration; Fig. 5 cases",
+        ["Fig. 1 framework; Fig. 2 study at a glance; Fig. 3 z-first index (v2 CSVs);",
+         "   Fig. 4 sensitivity / specificity / localization; Fig. 5 cases",
          "supplementary figures; tables from the CSVs above",
          "manuscript/Manuscript_Complete.tex  ->  tectonic  ->  PDF"], GREY, GREY_H)
     line(25, 8, 25, 4.5); line(75, 8, 75, 4.5); line(25, 4.5, 75, 4.5); arrow(50, 4.5, 50, 3.6)
     box(8, 0.4, 84, 3.2, None,
-        ["Run control: scripts/run_capped.sh <name> <MemoryMax> <log> -- <cmd> (memory-capped, detached);  tests: python -m pytest -q tests;  code: github.com/aminjalali-research/AsymmetryAnalysis"],
+        ["Run control: scripts/run_capped.sh <name> <MemoryMax> <log> -- <cmd>;  tests: python -m pytest -q tests;  code: github.com/aminjalali-research/AsymmetryAnalysis"],
         GREY, GREY_H, fs=5.2)
     fig.savefig(FIG / "figS_workflow.png", dpi=300, bbox_inches="tight", pad_inches=0.04)
     fig.savefig(FIG / "figS_workflow.pdf", bbox_inches="tight", pad_inches=0.04)
@@ -693,75 +843,97 @@ def figS_workflow():
 
 
 def fig5_sens_spec():
-    """Fig. 5: sensitivity (patients called on the correct side) against control false positives over
-    every threshold, precision of calls against coverage, and lobe-level localization against the
-    always-temporal prior, for both cohorts. Data: ez_analysis_mdt/audit/sens_spec/<dataset>_curves.csv,
+    """Main-text Fig. 4 (file fig5_sens_spec): per cohort, (left) patients called on the correct side against healthy controls
+    called over every threshold, (middle) share of calls on the correct side against the share of patients called, (right)
+    lobe-level localization against the always-temporal answer.  The control-referenced (z-first) regional index is the bold
+    curve; its calibrated operating point is read from ez_analysis_mdt/v2/<dataset>/summary.csv.  Redrawn 2026-12-09 in the
+    colours of Figs. 1-2 (teal = regional, green = voxel-wise).  Data: ez_analysis_mdt/audit/sens_spec/<dataset>_curves.csv,
     ez_analysis_mdt/perfz/<dataset>/localization.csv, ez_analysis_mdt/v2/chalfont/advanced_localization_li.csv."""
     plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"]})
     SS = BASE / "ez_analysis_mdt/audit/sens_spec"; PZ = BASE / "ez_analysis_mdt/perfz"
-    INK, MUTED = "#1f1f1f", "#6b6b6b"
-    STATS = [("z-first regional index (all 37)", "z-first index $\\bar{z}_{\\mathrm{AI}_z}$", "#16304f"),
-             ("regional temporal z-bar", "LI-first temporal $\\bar{z}$", "#2b6cb0"),
-             ("regional all-37 z-bar", "LI-first all-37 $\\bar{z}$", "#1a9850"),
-             ("smoothed z-mass LI (all GM)", "smoothed z-mass LI", "#c05621"),
-             ("perfusion z, temporal mean difference (analysis 3)", "perfusion $z$ (analysis 3)", "#7b4ea3")]
+    INK, MUTED, RULE = "#1f1f1f", "#6b6b6b", "#9a9a9a"
+    TEAL, GREEN, SLATE, OCHRE, BAR = "#1b7f72", "#5a9a3c", "#6f86a6", "#b7791f", "#c9c9c9"
+    # (curve key, legend label, colour, line width, dash): the principal statistic first and drawn last (on top)
+    STATS = [("z-first regional index (all 37)", "Z-first regional index", TEAL, 2.2, "-"),
+             ("smoothed z-mass LI (all GM)", "Voxel-wise mass", GREEN, 1.1, "-"),
+             ("regional temporal z-bar", "LI-first regional statistic, temporal", SLATE, 1.1, "-"),
+             ("perfusion z, temporal mean difference (analysis 3)", "Perfusion z-score", OCHRE, 1.1, (0, (4, 1.5)))]
     def _thesis(ds):       # thesis count rule: right / wrong / no call from the misdetected-cases table, controls called from the rule's own output
         m = pd.read_csv(BASE / f"ez_analysis_mdt/misdetected/{ds}/method_summary.csv").set_index("method").loc["thesis"]
         T = pd.read_csv(BASE / f"ez_analysis_mdt/audit/thesis_roi_rule/{ds}.csv"); c = T[T.kind == "control"]["roi_count_LI"]
         called = int(m.right + m.wrong)
         return dict(sens=m.right / m.n, fp=float(c.notna().mean()), call=called / m.n, acc=m.right / called)     # fp: controls with a region flagged
-    THESIS = {ds: _thesis(ds) for ds in ("chalfont", "inhouse")}
-    fig, axes = plt.subplots(2, 3, figsize=(7.2, 4.9), gridspec_kw={"width_ratios": [1.15, 1.15, 1]})
-    for r, (ds, title) in enumerate([("chalfont", "Chalfont: 93 patients, 66 same-scanner controls"), ("inhouse", "In-house: 13 patients, 180 HCP controls")]):
-        C = pd.read_csv(SS / f"{ds}_curves.csv")
+    def _calibrated(ds):   # the calibrated call of the z-first index as run (95th percentile of leave-one-out controls)
+        s = pd.read_csv(BASE / f"ez_analysis_mdt/v2/{ds}/summary.csv").set_index("statistic").loc["Z_all37"]
+        return dict(fp=float(s.control_fp_call_rate), sens=s.agree / s.n, call=s.n_called / s.n, acc=(s.agree / s.n_called if s.n_called else np.nan), correct=int(s.agree), called=int(s.n_called))
+    fig, axes = plt.subplots(2, 3, figsize=(7.2, 5.3), gridspec_kw={"width_ratios": [1.0, 1.0, 1.05]})
+    rows = [("chalfont", "External cohort: 93 patients, 66 controls from the same scanner"), ("inhouse", "In-house cohort: 13 patients, 180 controls scanned elsewhere")]
+    for r, (ds, title) in enumerate(rows):
+        C = pd.read_csv(SS / f"{ds}_curves.csv"); th = _thesis(ds); cal = _calibrated(ds)
+        # ---- left: correct-side calls against controls called
         ax = axes[r, 0]
-        for key, lab, col in STATS:
+        ax.fill_between([0, 1], [0, 1], [0, 0], color="#f4f4f4", lw=0)                      # below the diagonal: more controls than patients called
+        ax.plot([0, 1], [0, 1], color=RULE, lw=0.7, ls=(0, (3, 2)))
+        ax.text(0.80, 0.83, "equal rates", fontsize=5.4, color=MUTED, ha="right", va="bottom", rotation=45, rotation_mode="anchor")
+        for key, lab, col, lw, ls in STATS[::-1]:
             c = C[C.statistic == key].sort_values("spec")
-            if len(c) == 0:
-                continue
-            ax.plot(1 - c.spec, c.sens, color=col, lw=1.2, label=lab, drawstyle="steps-post")
-            cal = c[c.spec >= 0.94]
-            if len(cal) and key.startswith("z-first"):
-                k = cal.sens.idxmax(); ax.scatter([1 - c.loc[k, "spec"]], [c.loc[k, "sens"]], s=18, color=col, zorder=5)
-                ax.annotate("calibrated call\n(5% FP)", (1 - c.loc[k, "spec"], c.loc[k, "sens"]), (0.22, 0.42 if r == 0 else 0.5), fontsize=5.6, color=MUTED, arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.6))
-        th = THESIS[ds]; ax.scatter([th["fp"]], [th["sens"]], marker="D", s=22, color="#6b6b6b", zorder=6, label="thesis rule, |AI| $\\geq$ 10% (fixed)")
-        ax.plot([0, 1], [0, 1], color="#bdbdbd", lw=0.7, ls=(0, (3, 2)))
-        ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.set_xlabel("1 $-$ specificity (controls called)", fontsize=6.5); ax.set_ylabel("sensitivity (correct-side calls)", fontsize=6.5)
-        ax.set_title(title, fontsize=6.8, loc="left", color=INK, pad=3)
+            if len(c):
+                ax.plot(1 - c.spec, c.sens, color=col, lw=lw, ls=ls, label=lab, drawstyle="steps-post", solid_capstyle="butt")
+        ax.scatter([th["fp"]], [th["sens"]], marker="D", s=20, color="#4d4d4d", zorder=6, label="Thesis rule (no controls)")
+        ax.scatter([cal["fp"]], [cal["sens"]], s=26, color=TEAL, edgecolor="white", linewidth=0.8, zorder=7, clip_on=False)
+        note = (f"calibrated call:\n{cal['correct']} of {cal['called']} correct,\n{100 * cal['fp']:.0f}% of controls called")
+        ax.annotate(note, (cal["fp"], cal["sens"]), (0.40, 0.13), fontsize=5.8, color=INK, va="center", ha="left", linespacing=1.25,
+                    arrowprops=dict(arrowstyle="-", color=TEAL, lw=0.7, shrinkA=2, shrinkB=3, relpos=(0.0, 0.5)))
+        ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.set_aspect("equal")
+        ax.set_xlabel("healthy controls called", fontsize=6.6); ax.set_ylabel("patients called on the correct side", fontsize=6.6)
+        ax.set_title("calls against false positives", fontsize=6.8, loc="left", color=MUTED, pad=3)
+        # ---- middle: precision against coverage
         ax = axes[r, 1]
-        for key, lab, col in STATS:
+        ax.axhline(0.5, color=RULE, lw=0.7, ls=(0, (3, 2))); ax.text(0.99, 0.485, "chance", fontsize=5.4, color=MUTED, ha="right", va="top")
+        for key, lab, col, lw, ls in STATS[::-1]:
             c = C[C.statistic == key].sort_values("call_rate")
-            if len(c) == 0:
-                continue
-            ax.plot(c.call_rate, c.side_acc, color=col, lw=1.2, drawstyle="steps-post")
-        ax.scatter([th["call"]], [th["acc"]], marker="D", s=22, color="#6b6b6b", zorder=6)
-        ax.axhline(0.5, color="#bdbdbd", lw=0.7, ls=(0, (3, 2)))
-        ax.set_xlim(0, 1); ax.set_ylim(0.3, 1.02); ax.set_xlabel("call rate in patients", fontsize=6.5); ax.set_ylabel("side accuracy among called", fontsize=6.5)
-        ax.set_title("precision of calls against coverage", fontsize=6.8, loc="left", color=INK, pad=3)
-        # localization bars
+            if len(c):
+                ax.plot(c.call_rate, c.side_acc, color=col, lw=lw, ls=ls, drawstyle="steps-post", solid_capstyle="butt")
+        ax.scatter([th["call"]], [th["acc"]], marker="D", s=20, color="#4d4d4d", zorder=6)
+        if cal["called"] and cal["acc"] >= 0.3:               # in-house: the single calibrated call was wrong (below the axis range)
+            ax.scatter([cal["call"]], [cal["acc"]], s=26, color=TEAL, edgecolor="white", linewidth=0.8, zorder=7)
+        ax.set_xlim(0, 1); ax.set_ylim(0.3, 1.02); ax.set_xlabel("patients called", fontsize=6.6); ax.set_ylabel("calls on the correct side", fontsize=6.6)
+        ax.set_title("precision against coverage", fontsize=6.8, loc="left", color=MUTED, pad=3)
+        # ---- right: lobe-level localization, horizontal bars against the always-temporal answer
         ax = axes[r, 2]
         L = pd.read_csv(PZ / ds / "localization.csv"); L = L[L.basis == "true side"]
-        bars = [("asymmetry\nmap", L[L.method == "#4 |zAI|>=1.96"].iloc[0], "#2b6cb0"), ("perfusion\n$z$", L[L.method == "#3 raw"].iloc[0], "#7b4ea3")]
+        bars = [("Perfusion z-score\nmap", int(L[L.method == "#3 raw"].iloc[0]["hits"]), OCHRE), ("Asymmetry z-score\nmap", int(L[L.method == "#4 |zAI|>=1.96"].iloc[0]["hits"]), GREEN)]
         if ds == "chalfont":
             A = pd.read_csv(BASE / "ez_analysis_mdt/v2/chalfont/advanced_localization_li.csv"); A = A[A.ez_lobe.isin(["temporal", "frontal", "parietal", "occipital"])]
             # side from the antisymmetric multivariate classifier, lobe from its covariate-adjusted z_LI
-            bars.append(("multivariate\n$z_{\\mathrm{LI}}$", dict(hits=int((A.ez_lobe == A.pred_lobe).sum()), n=len(A)), "#1a9850"))
-        n = int(bars[0][1]["n"]); base = int(str(bars[0][1]["majority_lobe"]).split()[1].split("/")[0])
-        labs = [b[0] for b in bars] + ["always\ntemporal"]; vals = [b[1]["hits"] / n for b in bars] + [base / n]; cols = [b[2] for b in bars] + ["#bdbdbd"]
-        ax.bar(range(len(vals)), vals, color=cols, width=0.65)
-        for i, (v, b) in enumerate(zip(vals, bars + [None])):
-            h = b[1]["hits"] if b else base; ax.text(i, v + 0.02, f"{h}/{n}", ha="center", fontsize=6, color=INK)
-        ax.set_xticks(range(len(vals))); ax.set_xticklabels(labs, fontsize=6); ax.set_ylim(0, 1); ax.set_ylabel("clinical lobe named on the clinical side", fontsize=6.2)
-        ax.set_title(f"lobe-level localization ({n} single-lobe patients)", fontsize=6.8, loc="left", color=INK, pad=3)
+            bars.append(("Multivariate\nclassifier", int((A.ez_lobe == A.pred_lobe).sum()), SLATE))
+        n = int(L.iloc[0]["n"]); base = int(str(L.iloc[0]["majority_lobe"]).split()[1].split("/")[0])
+        bars = [("Always temporal\n(no imaging)", base, BAR)] + sorted(bars, key=lambda b_: -b_[1])
+        y = 3 - np.arange(len(bars))                             # first bar at the top in both rows
+        ax.barh(y, [b_[1] / n for b_ in bars], color=[b_[2] for b_ in bars], height=0.62)
+        ax.axvline(base / n, color=RULE, lw=0.7, ls=(0, (3, 2)), zorder=0)
+        for yy, (lab, h, col) in zip(y, bars):
+            ax.text(h / n + 0.02, yy, f"{h} of {n}", va="center", ha="left", fontsize=6.2, color=INK, zorder=5,
+                    bbox=dict(facecolor="white", edgecolor="none", pad=0.8))
+        ax.set_yticks(y); ax.set_yticklabels([b_[0] for b_ in bars], fontsize=6.0); ax.set_xlim(0, 1.12); ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
+        ax.set_ylim(-0.6, 3.6)                                   # same bar height in both rows (three or four bars)
+        ax.set_xlabel("patients with the clinical lobe named", fontsize=6.6)
+        ax.set_title(f"lobe-level localization ({n} single-lobe patients)", fontsize=6.8, loc="left", color=MUTED, pad=3)
         for a in axes[r]:
-            a.tick_params(labelsize=6, length=2, color="#9a9a9a")
+            a.tick_params(labelsize=6, length=2, color=RULE)
             for sp in ("top", "right"): a.spines[sp].set_visible(False)
-            for sp in ("left", "bottom"): a.spines[sp].set_color("#9a9a9a")
-    h, l = axes[0, 0].get_legend_handles_labels()
-    fig.legend(h, l, fontsize=6.2, frameon=False, loc="lower center", bbox_to_anchor=(0.5, -0.02), ncol=3, handletextpad=0.5, columnspacing=1.0)
-    for i, a in enumerate(axes.flat):
-        a.text(-0.16, 1.07, "abcdef"[i], transform=a.transAxes, fontsize=8, fontweight="bold", color=INK)
-    plt.tight_layout(h_pad=1.4, w_pad=1.2, rect=(0, 0.05, 1, 1))
+            for sp in ("left", "bottom"): a.spines[sp].set_color(RULE)
+        axes[r, 2].tick_params(axis="y", length=0)
+    h, l = axes[0, 0].get_legend_handles_labels(); order = [l.index(s[1]) for s in STATS] + [len(l) - 1]
+    fig.legend([h[i] for i in order], [l[i] for i in order], fontsize=6.2, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 0.0), ncol=2,
+               handletextpad=0.6, columnspacing=1.6, handlelength=2.4)
+    plt.tight_layout(h_pad=3.0, w_pad=1.3, rect=(0, 0.085, 1, 0.965))
+    for r, (ds, title) in enumerate(rows):                       # row headers and panel letters, placed after the layout is fixed
+        x0 = axes[r, 0].get_position().x0; y1 = axes[r, 0].get_position().y1
+        fig.text(x0 - 0.055, y1 + 0.052, title, fontsize=7.6, fontweight="bold", color=INK, ha="left", va="bottom")
+        for k in range(3):
+            pos = axes[r, k].get_position()
+            fig.text(pos.x0 - (0.055 if k < 2 else 0.115), pos.y1 + 0.012, "abcdef"[3 * r + k], fontsize=8, fontweight="bold", color=INK, ha="left", va="bottom")
     fig.savefig(FIG / "fig5_sens_spec.png", dpi=300, bbox_inches="tight")
     fig.savefig(FIG / "fig5_sens_spec.pdf", bbox_inches="tight")
     plt.close(fig)
@@ -859,13 +1031,14 @@ def figS_cross_cohort():
     plt.rcParams.update({"font.family": ["Liberation Sans", "DejaVu Sans"]})
     M = pd.read_csv(BASE / "ez_analysis_mdt/v2/cross_cohort/methods.csv")
     INK, MUTED, IN, CH = "#1f1f1f", "#6b6b6b", "#c0504d", "#2b6cb0"
-    short = {"rule": "#4 voxel cluster rule", "voxel_mass": "voxel hypoperfused mass", "perfz": "#3 hypoperfused gray matter",
-             "regional_li": "#1 regional LI (cut fitted in-sample)", "regional_z": "regional z$_{LI}$ (TC)", "regional_z_cal": "regional z$_{LI}$, calibrated",
-             "regional_z_flow": "regional z$_{LI}$ (Flow)", "hipp_volume": "hippocampal volume (FIRST)", "hipp_volume_cal": "hippocampal volume, calibrated",
-             "sequential": "volume, then Flow regional z$_{LI}$", "thesis": "thesis |AI| ≥ 10 % count", "thesis_roi": "thesis ROI reading (beside presumed EZ)",
-             "thesis_visual": "thesis visual reading (beside presumed EZ)",
-             "zfirst": "z-first index (TC)", "zfirst_flow": "z-first index (Flow)", "zfirst_cal": "z-first index, calibrated",
-             "sequential_zfirst": "volume, then z-first index"}
+    short = {"rule": "Cluster rule", "voxel_mass": "Voxel-wise mass", "perfz": "Perfusion z-score",
+             "regional_li": "Regional laterality index, fitted cut-off", "regional_z": "LI-first regional statistic, temporal",
+             "regional_z_cal": "LI-first regional statistic, calibrated", "regional_z_flow": "LI-first regional statistic, uncorrected flow",
+             "hipp_volume": "Hippocampal volume", "hipp_volume_cal": "Hippocampal volume, calibrated",
+             "sequential": "Sequential rule: volume, then LI-first statistic (flow)", "thesis": "Thesis rule",
+             "thesis_roi": "Thesis regional reading", "thesis_visual": "Thesis visual reading",
+             "zfirst": "Z-first regional index", "zfirst_flow": "Z-first regional index, uncorrected flow", "zfirst_cal": "Z-first regional index, calibrated",
+             "sequential_zfirst": "Sequential rule: volume, then z-first index"}
     order = ["sequential_zfirst", "sequential", "zfirst", "zfirst_flow", "regional_z_flow", "hipp_volume", "regional_z", "voxel_mass", "perfz", "rule",
              "regional_li", "thesis_roi", "thesis_visual", "thesis", "hipp_volume_cal", "zfirst_cal", "regional_z_cal"]
     order = [k for k in order if k in set(M.method)]
@@ -1043,6 +1216,7 @@ def figS_region_atlas():
 
 if __name__ == "__main__":
     fig1_schematic()
+    fig_study_workflow()
     figS_workflow()
     fig4_enhanced()
     fig5_external_cohort()
