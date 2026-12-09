@@ -2,11 +2,11 @@
 # Register one staged Chalfont subject to the symmetric template and bring its
 # ASL maps into that space.
 #
-#   a) asl_ref (PD/M0) -> T1_brain, brain to brain:  flirt 6 dof normmi, moving image weighted by the T1 brain
-#      mask carried into ASL space with the scanner headers (-> <ID>_asl2t1_init.mat), refined by boundary-based
-#      registration on the GIF white matter (flirt -cost bbr, FSL's ASL/EPI -> T1 method) -> <ID>_asl2t1.mat.
-#      Until 2026-11-18 the moving image was "bet -f 0.3" of the PD, which keeps the whole head (bright scalp
-#      fat), so the fit was head-to-brain normmi: adequate in most subjects, 8.5 deg off in D042.
+#   a) asl_ref (PD/M0) -> T1_brain: flirt 6 dof normmi on the whole head, +-30 deg search (-> <ID>_asl2t1_init.mat),
+#      refined by boundary-based registration on the GIF white matter (flirt -cost bbr, FSL's ASL/EPI -> T1
+#      method) -> <ID>_asl2t1.mat; the refinement is kept only if it passes chalfont_io.py step1pick (below).
+#      Until 2026-11-18 the only fit was that whole-head normmi ("bet -f 0.3" of the PD keeps the bright scalp
+#      fat), a head-to-brain fit: adequate in most subjects, 8.7 deg off in D042.
 #   b) T1_brain -> T1_sym                           flirt 6 dof (full search) then 12 dof -> aff
 #   c) fnirt T1_brain -> T1_sym (parameters identical to symreg/reg_subject.sh) -> <ID>_warp.nii.gz
 #   d) applywarp --premat=asl2t1 --warp=warp on tcflow (PRIMARY -> <ID>_perf_sym.nii.gz)

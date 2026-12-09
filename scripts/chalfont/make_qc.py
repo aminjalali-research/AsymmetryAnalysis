@@ -8,9 +8,9 @@ Per subject: external_chalfont/qc/<ID>.png with three rows
 and one row in external_chalfont/qc/registration_qc.csv:
   asl_t1_method        bbr (normmi refined by boundary-based registration) or normmi
   asl_t1_gm_corr       ASL->T1 fit: correlation of the CBF with the GIF cortex indicator inside the T1 brain
-                       (within the ASL slab); 0.40 median after BBR, < 0.20 flagged (low_asl_t1_fit)
+                       (within the ASL slab); 0.44 median after BBR (0.41 before), < 0.20 flagged (low_asl_t1_fit)
   asl_t1_vent_ratio    median CBF in the lateral ventricles (GIF 50-53) / median CBF in the cortex; ~0.2 is
-                       what a perfectly aligned map gives at 4-mm slices, 0.35 the cohort median
+                       what a perfectly aligned map gives at 4-mm slices, 0.32 the cohort median after BBR
   ncc_t1_template      normalized cross-correlation warped T1 (2 mm) vs template, template mask
   mean_abs_ai_t1       mean |100 (x - flip0 x)/mean| of the warped T1 at 2 mm (flip-symmetry sanity)
   mean_abs_ai_t1_tissue  same, restricted to voxels whose mirror pair are both > 30 % of p98
