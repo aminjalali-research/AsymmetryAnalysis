@@ -94,3 +94,35 @@ whole chain was re-run. The plan and the endpoint definitions above are unchange
 Post hoc estimators on the current matrices: control-referenced regional index, z first, 65/93 (0.70, AUC 0.71), calibrated calls 12/14; LI-first
 regional temporal z 60/93 (0.64, AUC 0.68), 12/14; smoothed z-mass 57/93 (0.61), 7/8; hippocampal volume first, then the regional index, 67/93 (0.72).
 All post hoc statistics were selected on these 93 patients (`docs/audit/METHODS_AUDIT_2026-10-20.md`, sections 15 and 19).
+
+## Update (2026-12-09): age-band reference (`specific`), the planned sensitivity analysis
+
+The plan lists age-band references as a sensitivity analysis. It was run at two scales. The pooled CH_ALL reference remains the primary
+one, as planned; the plan and the endpoint definitions above are unchanged.
+
+**Regional and 8-mm voxel scale.** `python scripts/audit/ai_definitions.py --age` writes `ez_analysis_mdt/audit/ai_definitions/age_reference.csv`,
+`age_reference_per_subject.csv` and `age_reference_diagnostics.csv` (test `test_age_reference_bands_and_age_adjustment_do_not_change_the_external_result`).
+Bands: CH_20_39, 29 controls for 60 patients; CH_40_59, 27 controls for 19 patients. 14 patients (13 without a recorded age, one aged 19) and
+10 controls keep the pooled reference. A third reference adjusts the control mean linearly for age.
+
+| Statistic (patients lateralized by sign of 93, balanced accuracy; majority side 50/93, 0.54) | Pooled (primary) | Age bands | Age-adjusted |
+|---|---|---|---|
+| Z-first regional index, 37 pairs | 65 (0.70) | 62 (0.66) | 60 (0.63) |
+| its calibrated calls, correct / made | 12/14 | 11/13 | 15/16 |
+| LI-first regional statistic, temporal pairs | 60 (0.64) | 62 (0.66) | 59 (0.63) |
+| LI-first regional statistic, 37 pairs | 61 (0.65) | 62 (0.66) | 59 (0.63) |
+| Hippocampal volume first, then the z-first index | 67 (0.72) | 65 (0.70) | 64 (0.68) |
+| Smoothed voxel-wise mass, 8 mm | 57 (0.61) | 59 (0.63) | not computed |
+
+The side changes in 3–9 of 93 patients, all near-ties. No change is significant (smallest exact McNemar p = 0.18), and 93 patients cannot
+show equivalence. In the controls gray-matter CBF falls by 7 % per decade (Spearman ρ = −0.52), but the laterality index correlates with age
+in 6 of 37 pairs; the control SD of the index is 0.36 at 20–39 y against 0.92 from 40 y. The z-first index is best quoted as 60–65 of 93; with
+age-matched controls it equals the LI-first statistics.
+
+**Full resolution, pre-specified rule.** `bash scripts/chalfont/run_chalfont_pipeline.sh tc specific` writes `external_chalfont/results_zscore_bands/`;
+the primary-endpoint block is in `external_chalfont/results_zscore_bands/lateralization/eval_primary_endpoint.txt`. Result of the rule under the
+age-band reference:
+
+The pre-specified cluster rule (clinical tier) agrees in **56 of 93** (balanced accuracy 0.61; left 29 of 43, right 27 of 50) under the age bands against **49 of 93** (0.53) pooled: 20 calls change, 13 gained and 6 lost (exact McNemar p = 0.17). Healthy controls given a strong or moderate call fall from 44 to 37 of 66 (67 % to 56 %) and hyperperfusion-dominant patient maps from 24 to 16. The rule moves more than any regional statistic, in the direction the global offset predicts, but 56 of 93 is not above the majority side (50 of 93; exact one-sided p = 0.13; 59 needed) and more than half of the controls still receive a call. The pooled reference stays primary (pre-specified; the change is not significant).
+
+Details: `docs/audit/METHODS_AUDIT_2026-10-20.md`, section 21.

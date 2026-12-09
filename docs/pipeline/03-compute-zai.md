@@ -27,7 +27,7 @@ then it is z-scored against the control distribution of asymmetry at that same v
 zAI(voxel) = (AI_patient − mean_AI_controls) / SD_AI_controls.
 ```
 
-This is the literature-standard zAI of Shang et al. (2021), Boscolo Galazzo et al. (2016), and Gennari et al. (2025). The audit at `docs/superpowers/audits/2026-05-04-control_asymmetry_zscore-audit.md` confirms this implementation correctly reproduces the published methodology.
+This is the z-score of the asymmetry index (zAI) of Boscolo Galazzo et al. (2016). The audit at `docs/superpowers/audits/2026-05-04-control_asymmetry_zscore-audit.md` confirms this implementation correctly reproduces the published methodology.
 
 **Why this and not raw z-scores.** Raw perfusion z-scores (step 1's by-product) answer "is this spot's blood flow abnormal?" — they yield scattered, bilateral, often diffuse results. zAI answers "is this spot's *left-vs-right* difference abnormal?" — yielding lateralized clusters that align with the clinical question.
 
@@ -94,6 +94,5 @@ This sign convention applies to *asymmetry of perfusion*, not the EZ side. The E
 
 ## Citations
 
-- Shang, S., et al. (2021). *Quantitative Voxel-Based Z-Score Mapping Analysis of Arterial Spin Labeling MR Imaging for Localization of the Epileptogenic Zone in Patients with Focal Cortical Dysplasia.*
-- Boscolo Galazzo, I., et al. (2016). *Cerebral metabolism and perfusion in MR-negative individuals with refractory focal epilepsy assessed by simultaneous acquisition of 18F-FDG PET and arterial spin labeling.* NeuroImage: Clinical.
-- Gennari, A. G., et al. (2025). *Arterial spin labeling perfusion z-score mapping for epileptogenic zone localization.* (Recent zAI methodology.)
+- Boscolo Galazzo, I., et al. (2016). *Cerebral metabolism and perfusion in MR-negative individuals with refractory focal epilepsy assessed by simultaneous acquisition of 18F-FDG PET and arterial spin labeling.* NeuroImage: Clinical 11:648–657. PMID 27222796, doi:10.1016/j.nicl.2016.04.005.
+- Two entries listed here until 2026-12-09 ("Shang 2021", "Gennari 2025, z-score mapping") matched no PubMed record and were removed.

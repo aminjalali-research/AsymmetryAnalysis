@@ -1,10 +1,10 @@
 # Installation & Environment Setup
 
-> Get a working Python environment for the AsymmetryAnalysis pipeline. Skip the FSL/FSLeyes section unless you plan to use the interactive viewer.
+> Get a working Python environment for the AsymmetryAnalysis pipeline. FSL is required for the symmetric registration; FSLeyes only for the interactive viewer.
 
 ## Python
 
-Python ≥ **3.9** is required (the codebase uses `pathlib`, f-strings, and dataclasses-style patterns). Tested on 3.10 / 3.11.
+Python ≥ **3.10** is required (`pyproject.toml`). Tested on 3.10 / 3.11.
 
 ```bash
 # create an isolated environment (preferred)
@@ -46,28 +46,28 @@ pip install numpy scipy pandas nibabel matplotlib seaborn scikit-learn openpyxl
 
 ```
 AsymmetryAnalysis/
-├── Dataset/                      # 15 epilepsy patients (P013-P027)
+├── Dataset/                      # 17 epilepsy patients (P013-P030, P014 excluded)
 │   └── <pid>/
 │       ├── aparc+aseg.nii.gz
 │       ├── T1w_acpc_dc_restore.nii.gz
 │       └── <pid>_perfusion_calib_resampled_to_T1w.nii.gz   # actually MNI space
-├── DatasetControls/              # healthy controls organised by age/sex
-│   └── 20_29F/, 30_39F/, ...
+├── DatasetControls/              # 180 healthy controls in three sex-pooled age bands of 60
+│   └── FM_20_39/, FM_40_59/, FM_60_79/
 │       └── <subj>/
 │           ├── *_MNISpace_perfusion_calib_upsampled.nii.gz
 │           └── aparc+aseg.nii.gz
 └── clinical_spreadsheet.xlsx     # patient demographics (cols: ID, AGE, SEX)
 ```
 
-All NIfTIs share MNI152 0.8 mm isotropic geometry (227×272×227). No registration is performed inside the released codebase — registration / preprocessing are upstream of this repo.
+All NIfTIs share MNI152 0.8 mm isotropic geometry (227×272×227). HCP-ASL preprocessing is upstream of this repository. The registration of every subject to the left-right symmetric template (`symreg/`, FSL flirt + fnirt) is part of it and must be run before the `--sym` pipeline.
 
 ## FreeSurfer (upstream — NOT invoked by this codebase)
 
-The released codebase **consumes** FreeSurfer outputs (`aparc+aseg.nii.gz`); it does not run FreeSurfer itself. If you need to regenerate `aparc+aseg.nii.gz` for new subjects, install FreeSurfer (https://surfer.nmr.mgh.harvard.edu/) separately. For reproducing the manuscript with the existing 15 patients and 30 controls, FreeSurfer is **not** needed — the precomputed `aparc+aseg.nii.gz` files are part of the dataset.
+The released codebase **consumes** FreeSurfer outputs (`aparc+aseg.nii.gz`); it does not run FreeSurfer itself. If you need to regenerate `aparc+aseg.nii.gz` for new subjects, install FreeSurfer (https://surfer.nmr.mgh.harvard.edu/) separately. For reproducing the manuscript with the existing 17 patients and 180 controls, FreeSurfer is **not** needed — the precomputed `aparc+aseg.nii.gz` files are part of the dataset.
 
-## FSL & FSLeyes (only for `interactive_viewer.py`)
+## FSL & FSLeyes
 
-The interactive viewer (`interactive_viewer.py`, every map view) shells out to `fsleyes`; `--png` needs only matplotlib. None of the other canonical scripts depend on FSL.
+FSL is required: `flirt` and `fnirt` for the symmetric registration (`symreg/`, `scripts/chalfont/run_registration.sh`) and FIRST for the hippocampal volumes of the external cohort (`scripts/audit/first_volume_ai.sh`). FSLeyes is needed only by the interactive viewer (`interactive_viewer.py`, every map view); `--png` needs only matplotlib.
 
 ```bash
 # Linux example via the official FSL installer

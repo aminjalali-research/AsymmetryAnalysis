@@ -9,9 +9,9 @@ For 17 epilepsy patients (P013–P030, P014 excluded) with arterial spin labelin
 1. **Pipeline A — ROI-based MDT discrimination** (`05_roi_discrimination.py`): Does a patient's left-vs-right perfusion laterality, summarized as a single per-patient score, agree with the MDT-reviewed seizure-onset side?
 2. **Pipeline B — Voxel-wise zAI** (`02_compute_zai.py` etc.): At which *voxels* is this patient's left-vs-right asymmetry statistically abnormal compared to age-band healthy controls?
 
-3. **Control-referenced regional index, z first** (`scripts/v2/analyze_v2.py`, post hoc): each side's regional CBF is z-scored against the controls, the two control percentiles are compared, and the result is z-scored against the controls' own index and averaged over the 37 region pairs. This is the principal regional statistic (external cohort 65/93, balanced accuracy 0.70, in-sample). The same form was also scored per voxel on the 8-mm smoothed maps (`scripts/audit/ai_definitions.py`, `zphi_raw`: AI_z(v) = [P(v) - P(v~)] / [P(v) + P(v~)], P = Phi(z)); it gave 59/93 against 57/93 for the asymmetry-first map (exact McNemar p = 0.69), so the production voxel-wise pipeline keeps the asymmetry-first zAI.
+3. **Control-referenced regional index, z first** (`scripts/v2/analyze_v2.py`, post hoc): each side's regional CBF is z-scored against the controls, the two control percentiles are compared, and the result is z-scored against the controls' own index and averaged over the 37 region pairs. This is the principal regional statistic (external cohort 65/93, balanced accuracy 0.70, majority side 50/93, in-sample; 60–62/93 with age-matched instead of pooled controls, so it is best quoted as 60–65 of 93; in-house 9/13, always left 8/13). The same form was also scored per voxel on the 8-mm smoothed maps (`scripts/audit/ai_definitions.py`, `zphi_raw`: AI_z(v) = [P(v) - P(v~)] / [P(v) + P(v~)], P = Phi(z)); it gave 59/93 against 57/93 for the asymmetry-first map (exact McNemar p = 0.69), so the production voxel-wise pipeline keeps the asymmetry-first zAI.
 
-The two pipelines are independent. Pipeline A is the discrimination claim; Pipeline B is the spatial localization claim. Together they form the manuscript's two core results.
+The two pipelines are independent and were planned first: Pipeline A is the discrimination analysis, Pipeline B the voxel-wise one. Neither lateralized above the majority baseline (in-house 7/13 for the voxel-wise rule, always left 8/13; external 49/93, balanced accuracy 0.53, majority side 50/93). The manuscript therefore leads with the control-referenced regional index (item 3) and the sequential rule that reads hippocampal volume first (external 67/93, 0.72); both are post hoc.
 
 ## End-to-end diagram
 
@@ -52,9 +52,9 @@ The two pipelines are independent. Pipeline A is the discrimination claim; Pipel
   ez_analysis_mdt/v2/<dataset>/         (sign call; calibrated call at the control 95th percentile)
 ```
 
-## Current state (2026-10-20)
+## Current state (2026-12-09)
 
-The cohort is 17 patients (P013–P030, P014 excluded; 13 unilateral) and 180 HCP controls in three sex-pooled bands; everything runs in symmetric-template space (`--sym`). Two additions sit beside the canonical scripts: the external-validation switch (`dataset_config.py --dataset chalfont`, `scripts/chalfont/`) and the enhanced estimators (`scripts/v2/`). The full workflow with every script, input and output is drawn in the manuscript appendix (`scripts/make_manuscript_figures.py::figS_workflow`) and summarized in `CLAUDE.md`; the reasons the voxel-wise pipeline does not lateralize, and what replaces it, are in `docs/audit/METHODS_AUDIT_2026-10-20.md`.
+The cohort is 17 patients (P013–P030, P014 excluded; 13 unilateral) and 180 HCP controls in three sex-pooled bands; everything runs in symmetric-template space (`--sym`). Two additions sit beside the canonical scripts: the external-validation switch (`dataset_config.py --dataset chalfont`, `scripts/chalfont/`) and the enhanced estimators (`scripts/v2/`). The full workflow with every script, input and output is drawn in the manuscript appendix (`scripts/make_manuscript_figures.py::figS_workflow`) and summarized in `CLAUDE.md`; the reasons the voxel-wise pipeline does not lateralize, and what replaces it, are in `docs/audit/METHODS_AUDIT_2026-10-20.md` (z-first index: section 19; index cascade: section 20; age-matched control reference for the external cohort: section 21). Step 1 of the external registration (ASL to T1) is a whole-head normalized-mutual-information fit refined by boundary-based registration (2026-11-18).
 
 ## The 8 canonical scripts
 
@@ -64,13 +64,13 @@ The cohort is 17 patients (P013–P030, P014 excluded; 13 unilateral) and 180 HC
 | 2 | `02_compute_zai.py` | Compute control-referenced asymmetry z-scores (zAI) per patient |
 | 3 | `03_clinical_maps.py` | Gray-matter masking, strict thresholds, lateralized maps |
 | 4 | `04_publication_figures.py` | Publication-quality figures 10–16 |
-| 5 | `05_roi_discrimination.py` | ROI-based MDT discrimination, 15 indices × 4 strategies |
+| 5 | `05_roi_discrimination.py` | ROI-based MDT discrimination, 15 indices × 9 aggregation scores |
 | – | `ez_ground_truth.py` | MDT-reviewed clinical labels (imported by step 5) |
 | – | `analyze_zai_distributions.py` | Methodology validation (threshold sensitivity) |
 | – | `interactive_viewer.py` | FSLeyes viewer, menu in Methods order (options 1–30; [08-interactive-viewer.md](08-interactive-viewer.md)) |
 | 6 | `06_clinical_interpretation.py` | Reporting tiers, production rule, call strength, cohort concordance |
 | – | `scripts/v2/*.py` | Control-referenced estimators: z-first regional index (principal), LI-first regional z, smoothed z-mass, leave-one-out calibration, multi-metric and cross-cohort comparison |
-| – | `scripts/audit/*.py` | Noise budget, index forms and order of operations (`ai_definitions.py`), analysis 3 and region-level localization, hippocampal volume and the sequential rule |
+| – | `scripts/audit/*.py` | Noise budget, index forms and order of operations, the top-three index cascade (`--cascade`) and the age-matched control reference (`--age`) (`ai_definitions.py`), analysis 3 and region-level localization, hippocampal volume and the sequential rule |
 | – | `scripts/chalfont/*.py`, `dataset_config.py` | External cohort staging, QC, atlas, registration, pre-specified evaluation |
 | – | `scripts/run_capped.sh` | Memory-capped, detached execution of any long run |
 
@@ -93,7 +93,7 @@ The cohort is 17 patients (P013–P030, P014 excluded; 13 unilateral) and 180 HC
 
 Original methodological narrative for the control-referenced z-score asymmetry pipeline (i.e. what is now Pipeline B). Preserved for historical context — most operational details have moved to the per-step pages, but the issues / fixes log and the consensus-parcellation rationale below are unique to this document.
 
-> Note: this document predates the 2026-05-04 pivot. The historical "asymmetry-of-z-score" ordering described below was inverted relative to the literature standard (AI-then-z), and the canonical Pipeline B now does AI-then-z. See [`../manuscript/notes.md` §1](../manuscript/notes.md#1-methods-pivot-history-2026-05-04). The text below is preserved verbatim for the consensus-parcellation, Welford, and issues sections, which still apply.
+> Note: this document predates the 2026-05-04 pivot. The historical "asymmetry-of-z-score" ordering described below was inverted relative to the literature standard (AI-then-z), and the canonical Pipeline B now does AI-then-z. See [`../manuscript/notes.md` §1](../manuscript/notes.md#1-methods-pivot-history-2026-05-04). The text below is preserved verbatim for the consensus-parcellation, Welford, and issues sections, which still apply. The control design described below (nine sex-by-age groups of 30) is also historical: the controls are now three sex-pooled bands of 60 (`FM_20_39`, `FM_40_59`, `FM_60_79`), and M11 was never validated as an accuracy ranking (the thresholding comparison is coverage only).
 
 ### Two clinical questions answered by the pipeline
 

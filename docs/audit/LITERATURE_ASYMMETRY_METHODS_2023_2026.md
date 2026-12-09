@@ -121,6 +121,11 @@ Chalfont n=93 (same-scanner controls): voxel rule 58/93 (bal. acc. 0.63), region
 calibrated calls 12/13 correct at 6% control FP but 14% call rate; one-sided CBF-z (#3) 59/93 (0.63); lobe-level
 localization below the always-temporal prior everywhere.
 
+*Note (2026-12-09): the external numbers in this paragraph are those of 2026-11-03 (first ASL-to-T1 matrices). Current values: voxel rule
+49/93 (balanced accuracy 0.53; majority side 50/93), LI-first regional temporal z 60/93 (0.64, AUC 0.68; calibrated calls 12/14), z-first
+regional index 65/93 (0.70; 60–62/93 with age-matched controls), hippocampal volume first then the index 67/93 (0.72); see
+`METHODS_AUDIT_2026-10-20.md`, sections 15 and 19–21.*
+
 | Our component | What the 2023–2026 papers do differently | Evidence it performs better (numbers) | Reading |
 |---|---|---|---|
 | **(a) ROI LI over 37 DK pairs, 15 indices, 9 aggregations, no control reference** | Successful ROI-asymmetry methods use ONE pathology-targeted structure with a fixed, cross-validated cut-off (D2: hippocampal volume AI, thresholds ±0.06–0.07; D3: amygdala AI), not a 37-pair aggregate. Perfusion ROI papers (A1–A3) report group statistics only and normalise CBF to subject GM median before AI; A1 finds ROI-AI uninformative in MRI− TLE and recommends normative comparison. PET regional methods add a normal database and per-side ROC cut-offs (B3 ZAI; B4 CortexID L–R Z difference) | Structural: D2 AUC 0.95/0.96, sens 0.95/0.85, spec 0.90/0.97 (n=442, histology); D1 lateralization 97.4%, ext 96.1%; E1 92.4% accuracy. PET: B3 sens 89.7%/spec 80.0% (L), 87.5%/75.6% (R); B4 AUC 0.85 (quant) → 0.97 combined with visual. Perfusion: only A10 (preprint) gives a whole-brain ASL asymmetry AUC 0.81 (0.65–0.96, n=36) vs PET 0.96 — above our regional AUC 0.60 (in-house) / 0.69 (Chalfont), but without spec and not peer-reviewed | Better numbers exist only for structural (atrophy) and PET signals; no peer-reviewed 2023–2026 ASL ROI-LI study reports sens AND spec. The design lesson (few targeted ROIs, fixed CV threshold, GM-median normalisation, normative z) is supported; aggregation over 37 pairs is not used by any high-performing method |
@@ -162,7 +167,7 @@ meta-analysis grades the literature at very high risk of bias. They are not evid
 ---
 
 ## 4. Sources checked but not included
-- Shang 2022 and Khalaf 2018 (ASL vs PET AI, adults) — outside the 2023–2026 window (PubMed hits 35210273, 30237304).
+- Khalaf 2022 (ASL added to interictal FDG-PET, children; PMID 35210273, doi:10.3174/ajnr.A7421) and Shang 2018 (PET/MR with ASL in MRI-negative TLE, adults; PMID 30237304, doi:10.3174/ajnr.A5814) — outside the 2023–2026 window (author-year pairs corrected against PubMed 2026-12-09).
 - Lam 2021 (pediatric ASL z-score + cluster rule) — outside window; already in `references.bib`.
 - Several hits were off-topic (status epilepticus peri-ictal MRI, Parkinson/AD asymmetry, migraine ASL) and were dropped.
 - No journal version of the Gholipour (E4) or Lucas (A10) preprints was found on PubMed as of 2026-11-03.

@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Generate publication-quality distribution charts of the absolute Asymmetry Index (`|AI|`) — both at the patient level and pooled across the cohort — and visualize where the various candidate thresholds fall on those distributions. This provides empirical justification for the strict `|zAI| ≥ 3.0` cutoff used in `03_clinical_maps.py` and for any percentile / TFCE / GMM thresholds compared in supplementary methodology figures.
+Summarize the voxel-wise distribution of each patient's control-referenced asymmetry z-score (zAI, symmetric-template space) to check calibration and to show where the reporting thresholds (1.96, 3, 4) fall on the data. For a calibrated normative model the fraction of voxels with |zAI| ≥ 1.96 should be about 5–15 % (cohort mean in gray matter 12.6 %; controls leave-one-out 6.9 %).
 
 The script is a methodology aid: it does not feed into downstream pipeline scripts. Its outputs back the threshold-justification subsection of the manuscript and the threshold-comparison rows of the supplementary table.
 
@@ -14,17 +14,15 @@ The script is a methodology aid: it does not feed into downstream pipeline scrip
 
 ## Inputs
 
-- `results_voxel/<pid>/` — voxel-wise asymmetry maps and quality masks
-- (Optional) per-patient TFCE-effective threshold values, if precomputed
+- `results_zscore/asymmetry/patients/<pid>/<pid>_asymmetry_zscore.nii.gz` (step 2 with `--sym`)
+- `results_zscore/asymmetry/groups/<band>/brain_mask.nii.gz`
 
 ## Outputs
 
-In `results_voxel/distribution_analysis/`:
+In `visual_analysis/` (as written by the current script; the earlier `results_voxel/` inputs and outputs no longer exist):
 
-- `<pid>_ai_distribution.png` — per-patient `|AI|` histogram with quality-mask subset, half-normal noise fit, and annotated threshold lines (percentile + TFCE effective cutoff)
-- `group_cdf_overlay.png` — group-level overlay of all 15 patients' `|AI|` cumulative distributions
-- `threshold_sensitivity.png` — fraction of voxels retained as a function of `|AI|` cutoff
-- `noise_vs_signal_decomposition.png` — half-normal (noise) + empirical tail (signal) overlay
+- `zai_distributions.png` — per-patient |zAI| histograms and the cohort survival curve
+- `zai_distribution_summary.csv` — per patient: number of voxels, fraction with |zAI| ≥ 1.96 / ≥ 3 / ≥ 4, 99.9th percentile of |zAI|
 
 ## Usage
 
@@ -39,16 +37,16 @@ Typical runtime: ~30 seconds for all patients.
 
 - Supports the threshold-choice subsection of §2.11 / §2.12 (thresholding methodology)
 - Backs the supplementary methodology figures (S2-style threshold comparison)
-- Used by `interactive_viewer.py` option for the per-patient distribution chart (the viewer regenerates the chart on demand if missing)
+- Not used by `interactive_viewer.py`; the viewer prints the gray-matter calibration itself in its zAI view
 
 ## Dependencies
 
-- Python: `numpy`, `pandas`, `scipy.stats` (for half-normal fit), `matplotlib`, `seaborn`
-- Data: voxel-wise results (`results_voxel/`)
-- Other scripts: voxel pipeline must have produced AI maps
+- Python: `numpy`, `pandas`, `nibabel`, `matplotlib`
+- Data: `results_zscore/asymmetry/`
+- Other scripts: `02_compute_zai.py --sym` must have been run
 
 ## Cross-references
 
 - Manuscript section: §2.11–2.12 "Thresholding methodology"; supplementary figures
-- Consumer: `interactive_viewer.py` regenerates per-patient histograms when launched and a chart is missing
+- Consumer: none (stand-alone calibration check; see also `symreg/check_full_calibration.py`)
 - Related canonical scripts: methodology-only — does not feed steps 1–5

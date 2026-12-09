@@ -39,21 +39,21 @@ the methods in the order the paper and the deck describe them. Each menu heading
 The numbers are positions in `MENU` (`interactive_viewer.py`); every "option N" the viewer prints is taken from
 there, so a reorder renumbers everything at once (test `test_menu_follows_methods_order`).
 
-| Options | Menu section | Manuscript (Methods) | Deck slides |
+| Options | Menu section | Manuscript (Methods) | Deck slides (118-slide deck, 2026-12-09) |
 |---|---|---|---|
-| 1–2 | Inputs (original space, in-house) | MRI acquisition and processing | 3 Two cohorts · 5 Framework |
-| 3 | Analysis #1, regional LI (Pipeline A) | Regional asymmetry analysis | 37 Pipeline A, visually (score formulas on 9) |
-| 4–10 | Left-right symmetric registration | Left–right symmetric registration | 13 template · 14 three datasets · 15–16 Chalfont chain · 17–19 ASL → T1 audit · 20 one subject per dataset · 21 calibration |
-| 11–13 | Analyses #2 and #4: voxel AI, control normative, zAI | Asymmetry index and normative z-score | 6 notation · 22–23 index form · 25 one voxel, its mirror · 26 control normative · 28–29 calibration · 30/32 noise budget |
-| 14–15 | Thresholding: clusters at 1.96 (`02_`), clinical maps (`03_`) | Thresholding | 33 z map → clusters → tiers · 34–36 thresholding methods |
-| 16–17 | Direction: #3 as the rule's input, direction classes | Direction-of-abnormality inference | 39 class tracks the offset · 40 direction rule step by step · 41–42 hypo or hyper |
-| 18–21 | Lateralization decision: report, top-3, 37 regions, combined | Lateralization decision and clinical scope | 43 representative cases · 69 what the clinician should read (rule formulas on 10) |
-| 22–23 | Post hoc: regional normative z_LI, #3 on its own | Enhanced estimators; Direct perfusion z-score | 46–47 z-first regional index (formulas on 7–8) · 48–49 method #3 |
-| 24–25 | All layers of one subject | (summary view) | 24 #3 next to #4, same slice |
-| 26–27 | Misdetected cases: every method against the reference, and why | Supplementary S14 (Results) | 70–77 misdetected cases |
+| 1–2 | Inputs (original space, in-house) | MRI acquisition and processing | 3 Two cohorts · 5 Framework · 6–7 the study at a glance |
+| 3 | Analysis #1, regional LI (Pipeline A) | Regional asymmetry analysis | 40 Pipeline A, visually (score formulas on 11) |
+| 4–10 | Left-right symmetric registration | Left–right symmetric registration | 15 template · 16 three datasets · 17–18 Chalfont chain · 19–21 ASL → T1 audit · 22 one subject per dataset · 23 calibration |
+| 11–13 | Analyses #2 and #4: voxel AI, control normative, zAI | Asymmetry index and normative z-score | 8 notation · 24–25 index form · 26 index choice (top three indices) · 28 one voxel, its mirror · 29 control normative · 31–32 calibration · 33/35 noise budget |
+| 14–15 | Thresholding: clusters at 1.96 (`02_`), clinical maps (`03_`) | Thresholding | 36 z map → clusters → tiers · 37–39 thresholding methods |
+| 16–17 | Direction: #3 as the rule's input, direction classes | Direction-of-abnormality inference | 42 class tracks the offset · 43 direction rule step by step · 44–45 hypo or hyper |
+| 18–21 | Lateralization decision: report, top-3, 37 regions, combined | Lateralization decision and clinical scope | 46 representative cases · 73 what the clinician should read (rule formulas on 12) |
+| 22–23 | Post hoc: regional normative z_LI, #3 on its own | Enhanced estimators; Direct perfusion z-score | 49–50 z-first regional index (formulas on 9–10) · 51 age-matched controls · 52–53 method #3 |
+| 24–25 | All layers of one subject | (summary view) | 27 #3 next to #4, same slice |
+| 26–27 | Misdetected cases: every method against the reference, and why | Supplementary S14 (Results) | 74–81 misdetected cases |
 | 28–30 | Display aid and utilities | — | — |
 
-Where the deck differs: it shows Pipeline A (slide 37) after thresholding and the #3/#4 side-by-side (slide 24)
+Where the deck differs: it shows Pipeline A (slide 40) after thresholding and the #3/#4 side-by-side (slide 27)
 before the voxel walkthrough; the viewer keeps the manuscript order, in which the regional analysis needs only the inputs
 (in-house it runs on the patient's own FreeSurfer parcellation in MNI space, before any symmetric registration).
 
@@ -200,7 +200,7 @@ normmi fit as the initialisation (`<ID>_asl2t1_init.mat`) and refines it with BB
 it stays within 15° and 8 mm of the initialisation and its CBF–cortex correlation is not lower (`chalfont_io.py
 step1pick`); the genuine refinements moved ≤ 9.7° / 4.8 mm, the one divergence (N052) 14 mm with the correlation
 halved, and it is now rejected. Over the 169 subjects with GIF, the correlation rose from 0.41 to 0.45 (median), by
-more than 0.02 in 86 and lower in none, and the median matrix moved 1.3° / 1.2 mm (`visual_analysis/registration_audit/step1_population.png`; deck slides 13–15). Weighting the
+more than 0.02 in 86 and lower in none, and the median matrix moved 1.3° / 1.2 mm (`visual_analysis/registration_audit/step1_population.png`; deck slides 19–21). Weighting the
 normmi search by the projected T1 brain mask was tried and is unstable (D042 converged 60° off). `registration_qc.csv`
 carries `asl_t1_method`, `asl_t1_gm_corr` (flag `low_asl_t1_fit` below 0.20) and `asl_t1_vent_ratio`; the per-subject QC
 image shows the brain-masked CBF in the T1 instead of a PD contour. The pre-2026-11-18 matrices are kept in
@@ -217,7 +217,7 @@ recomputing it as rigid-then-warp reproduces it to r = 0.995 (median difference 
 CBF ≥ 10 covers 95–98 % of both the warped subject brain and the template brain.
 
 
-**Re-run on the new matrices (2026-11-18 evening).** Pipeline B for both CBF maps, the v2 estimators (features rebuilt: `prep_subject_features.py` skips subjects whose `.npz` exists, so `v2_features/chalfont*` was deleted and the base pass run before `--tissue`), analysis #3, the FIRST prior, the operating-point audits and the misdetected report were re-run. The pre-specified voxel rule fell from 58/93 to 49/93 (balanced accuracy 0.53, below the 0.54 baseline) with 44 of 66 leave-one-out controls receiving a Strong or Moderate call (37 before); 19 of 93 calls flipped, most of them near-ties in cluster volume, and the median hemispheric cluster-volume asymmetry fell from 0.68 to 0.55 log units. Region-mean statistics barely moved (regional temporal z 60/93 vs 61/93, calibrated 12/14; Flow 64/93, 14/16; #3 temporal sign 58/93 unchanged; hypo-voxel #3 55/93 vs 59/93; sequential FIRST -> Flow 67/93 vs 68/93). Deck slide 15 carries the before/after table, and the manuscript and the deck's Chalfont slides were updated to the re-run numbers the same night (Methods step (a) now describes the BBR refinement, Greve and Fischl 2009).
+**Re-run on the new matrices (2026-11-18 evening).** Pipeline B for both CBF maps, the v2 estimators (features rebuilt: `prep_subject_features.py` skips subjects whose `.npz` exists, so `v2_features/chalfont*` was deleted and the base pass run before `--tissue`), analysis #3, the FIRST prior, the operating-point audits and the misdetected report were re-run. The pre-specified voxel rule fell from 58/93 to 49/93 (balanced accuracy 0.53, below the 0.54 baseline) with 44 of 66 leave-one-out controls receiving a Strong or Moderate call (37 before); 19 of 93 calls flipped, most of them near-ties in cluster volume, and the median hemispheric cluster-volume asymmetry fell from 0.68 to 0.55 log units. Region-mean statistics barely moved (regional temporal z 60/93 vs 61/93, calibrated 12/14; Flow 64/93, 14/16; #3 temporal sign 58/93 unchanged; hypo-voxel #3 55/93 vs 59/93; sequential FIRST -> Flow 67/93 vs 68/93). Deck slide 21 (118-slide deck of 2026-12-09; slide 15 when this paragraph was written) carries the before/after table, and the manuscript and the deck's Chalfont slides were updated to the re-run numbers the same night (Methods step (a) now describes the BBR refinement, Greve and Fischl 2009).
 #### Why step 2 differs between the cohorts
 
 **Polish tried and rejected (2026-11-19).** an optimum check (+-1 deg / +-1 mm nudges, `external_chalfont/qc/asl2t1_optimum.csv`) suggested a +1 mm slice-direction residual in 54/169, and a bounded coordinate descent on the CBF-cortex correlation (`chalfont_io.py step1polish`, now audit-only) moved 80 matrices (median 0.6 deg / 1.1 mm) and was run through the whole chain once. A viewer check of N052/D010 then showed more CBF in the ventricles; on checks the polish does not optimise (CBF in a 1-3 mm shell outside the T1 brain, CBF in the lateral ventricles, both / cortex) it made 42/80 and 61/80 subjects worse (3 and 8 better), while only the gray/white contrast, which tracks its own objective, improved (77/80): it overfits its metric. BBR vs the original matrices passes the same checks (shell better 119/169, worse 7; ventricles 49/49). The polished matrices are in `external_chalfont/qc/asl2t1_polish_rejected/` (with README); checks in `qc/asl2t1_polish_independent_check.csv` and `qc/asl2t1_bbr_independent_check.csv`. The BBR matrices were restored and the chain re-run (2026-11-19 evening). Lesson: never accept a registration refinement on the metric it optimises; score it on an independent one (CBF outside the brain, ventricles).
@@ -363,16 +363,19 @@ anatomy.
 |---|---|
 | which side each method called, per patient (Chalfont, as-implemented rule) | `external_chalfont/results_zscore/lateralization/eval_production_rule_per_patient.csv`, `eval_per_patient.csv` |
 | per-stratum accuracy, control false-positive calls | `external_chalfont/results_zscore/lateralization/eval_rule_tier_strata.csv`, `eval_control_false_positives.csv` |
-| regional normative statistic and smoothed voxel mass (v2) | `ez_analysis_mdt/v2/<dataset>/{R_patients,V_patients,R_loo_controls,V_loo_controls,summary,strata}.csv` |
+| z-first regional index (`Z_*`), LI-first regional statistic (`R_*`) and smoothed voxel mass (v2) | `ez_analysis_mdt/v2/<dataset>/{R_patients,V_patients,R_loo_controls,V_loo_controls,summary,strata}.csv` |
 | #3 lateralization and lobe localization | `ez_analysis_mdt/perfz/<dataset>/{summary,localization,localization_per_patient,localization_lobe_fraction}.csv` |
 | sensitivity / specificity, best operating points | `ez_analysis_mdt/audit/sens_spec/`, `ez_analysis_mdt/audit/best_operating_points/summary.csv` |
 | structural prior (FSL FIRST volume AI) and its combination with perfusion | `ez_analysis_mdt/audit/first_chalfont/{volume_ai,results,results_flow}.csv` |
 | index definition (ratio, log ratio, difference, z-difference) | `ez_analysis_mdt/audit/ai_definitions/{summary,per_subject_chalfont,per_subject_inhouse}.csv` |
+| z-first forms against the LI-first statistics (paired) and split-half selection | `ez_analysis_mdt/audit/ai_definitions/{paired,selection}.csv` |
+| the three best-ranked in-house indices carried through every later stage | `ez_analysis_mdt/audit/ai_definitions/{index_cascade,index_cascade_per_subject}.csv` |
+| external cohort: pooled controls vs age bands vs an age-adjusted reference | `ez_analysis_mdt/audit/ai_definitions/{age_reference,age_reference_per_subject,age_reference_diagnostics}.csv`; pre-specified rule under age bands: `external_chalfont/results_zscore_bands/lateralization/` |
 | plain Flow instead of transit-corrected CBF (Chalfont) | `ez_analysis_mdt/audit/flow_variant/{summary,R_patients,V_patients}.csv` |
 | in-house concordance (primary rule, top lobe) | `results_zscore/clinical/cohort_concordance.csv`, `ez_analysis_mdt/clinical_*.csv` |
 
 Figures regenerated from these tables:
-- `python scripts/make_manuscript_figures.py`: Figs 1–5 and the supplementary case montages.
+- `python scripts/make_manuscript_figures.py`: the manuscript figures. Main text (numbering of 2026-12-09): Fig. 1 `fig1_schematic`, Fig. 2 `fig_study_workflow` (the study at a glance), Fig. 3 `fig4_enhanced` (z-first index), Fig. 4 `fig5_sens_spec`, Fig. 5 `fig3_cases`; `fig2_calibration` is now supplementary Fig. S7. The function names keep their older numbers. The other supplementary figures are the `figS_*` functions and the case montages.
 - `python 04_publication_figures.py --sym`: exploratory figures 10–16 in `visual_analysis/`.
 
 ## Troubleshooting
@@ -402,8 +405,10 @@ pointed to; the call of every method; and, for each miss, why.
   and are shown below the line; they get their own table, figure and report section (`bilateral_unclear.csv` / `.png`,
   report section 9): every method's call, whether the blind methods agree, which sources point each way, and how large
   each statistic is against the control range (a bilateral abnormality cancels in a left-minus-right statistic).
-- **Methods:** the blind ones (primary rule, regional LI, regional normative z and its calibrated call, the plain-Flow
-  variant, voxel mass, #3, thesis rule, hippocampal volume and its calibrated call, the sequential rule) and, in-house,
+- **Methods** (names as printed since 2026-12-09, the same as in the manuscript tables): the blind ones (cluster rule, regional
+  laterality index, LI-first regional statistic with its calibrated call and its uncorrected-flow variant, z-first regional index
+  with its calibrated call and its uncorrected-flow variant, voxel-wise mass, perfusion z-score, thesis rule, hippocampal volume and
+  its calibrated call, the sequential rule with either regional statistic) and, in-house,
   the thesis's own visual, ROI and voxel-wise readings. The thesis readings were reported beside the presumed EZ, so
   they are shown for comparison and not counted among the methods.
 - **Control range:** for each method with leave-one-out controls, the 95th percentile of the controls' |statistic|
@@ -534,4 +539,4 @@ Tests: sections f–i of `tests/test_regressions.py` (all-layer view, launcher c
 `python interactive_viewer.py --subject P016 --tour` (or `--tour 13 22` for some options) drives the real menu, opens each FSLeyes
 window on a nested Xephyr display, saves the unmodified window and the terminal text in `visual_analysis/viewer_tour/<ID>/`
 (`NN_<option>.txt`, `_terminal.png`, `_fsleyes.png`, `index.tsv`). Needs Xephyr, xwininfo and ImageMagick. The deck appendix
-('Viewer 0/30' ... 'Viewer 30/30') is built from these captures for P016 and D030.
+('Viewer 0/30' ... 'Viewer 30/30'; slides 88–118 of the 118-slide deck) is built from these captures for P016 and D030.

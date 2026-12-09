@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Build the per-voxel statistical reference used by every downstream patient analysis: mean and standard-deviation perfusion maps across an age/sex-matched control cohort, plus a majority-vote *consensus parcellation* derived from the controls' FreeSurfer `aparc+aseg` files. The script also emits per-patient raw perfusion z-score maps `(patient − mean)/SD` and a brain mask. All outputs share the MNI152 0.8 mm isotropic geometry (227×272×227).
+Build the per-voxel statistical reference used by every downstream patient analysis: mean and standard-deviation perfusion maps across the controls of the patient's 20-year age band (three sex-pooled bands of 60), plus a majority-vote *consensus parcellation* derived from the controls' FreeSurfer `aparc+aseg` files. The script also emits per-patient raw perfusion z-score maps `(patient − mean)/SD` and a brain mask. All outputs share the MNI152 0.8 mm isotropic geometry (227×272×227).
 
 ## Script
 
@@ -12,10 +12,10 @@ Build the per-voxel statistical reference used by every downstream patient analy
 
 ## Inputs
 
-- `DatasetControls/<group>/<subdir>/` — controls organized by age/sex (e.g. `20_29F/`, `30_39F/`)
+- `DatasetControls/FM_<band>/<ctrl_id>/` — controls in three sex-pooled bands of 60 (`FM_20_39`, `FM_40_59`, `FM_60_79`); the per-sex directories of the earlier design do not exist. With `--sym` the registered copies in `symreg/sym_perf/` are read
 - Each control has `*_MNISpace_perfusion_calib_upsampled.nii.gz` and `aparc+aseg.nii.gz`
 - `Dataset/<patient_id>/` — patient ASL files (named `*_resampled_to_T1w.nii.gz`, but actually MNI space)
-- `clinical_spreadsheet.xlsx` — patient demographics for age/sex matching
+- `clinical_spreadsheet.xlsx` — patient demographics for matching to the age band
 
 ## Outputs
 
@@ -29,10 +29,9 @@ Build the per-voxel statistical reference used by every downstream patient analy
 ## Usage
 
 ```bash
-python 01_build_control_normative.py                  # all matchable patients, F_20_39
-python 01_build_control_normative.py --patient P013   # single patient
-python 01_build_control_normative.py --group F_20_39  # specific control group
-python 01_build_control_normative.py --rebuild-group  # force rebuild group stats
+python 01_build_control_normative.py --sym --rebuild-group      # all bands, symmetric-template space (canonical)
+python 01_build_control_normative.py --sym --patient P013       # single patient
+python 01_build_control_normative.py --sym --group FM_20_39     # one control band
 ```
 
 Typical runtime: ~5 minutes for the group statistics build (one-time, cached), ~1 minute per patient.
@@ -51,7 +50,7 @@ Typical runtime: ~5 minutes for the group statistics build (one-time, cached), ~
 
 ## Implementation notes
 
-- **Welford's online algorithm** for mean/SD — numerically stable and memory-efficient (avoids loading 30 control volumes simultaneously).
+- **Welford's online algorithm** for mean/SD — numerically stable and memory-efficient (avoids loading the 60 control volumes of a band simultaneously).
 - **Consensus parcellation** — majority vote at each voxel across the per-control `aparc+aseg.nii.gz` after they are resampled to a common space. Falls back to "no label" when no label receives a plurality.
 - **z-score clipping** — patient z-scores are clipped to [−20, 20] to mitigate extreme outliers at voxels with very small SD.
 - **Coverage rule** — z-scores are only computed where the patient has nonzero data (`patient_data > 0`). This prevents spurious z-scores in patient-side dropouts.

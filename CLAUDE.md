@@ -90,7 +90,7 @@ whether it lateralizes the epileptogenic zone (EZ) and whether each abnormality 
   (gitignored); hand-coded in-house source sides and the thesis's own readings (thesis Tables 11-14, manuscript Table 1)
   in private `Dataset/reference_sources.csv`. Reproduces every published count. Chalfont: wrong calls inside the
   leave-one-out control range (|stat| < control 95th pct.) = rule 30/30, regional z 31/32, Flow 26/28, voxel mass
-  34/34, #3 34/34, hippocampal volume 25/31; calls beyond it: regional z 12/13 right, Flow 14/16, voxel mass 8/8
+  34/34, #3 34/34, hippocampal volume 25/31 (24/31 after the 2026-12-09 control-set fix); calls beyond it: regional z 12/13 right, Flow 14/16, voxel mass 8/8
   (inside: 60-66 %); rule Moderate/Strong in 56 % of LOO controls; sequential rule 12/12 resected vs 31/47
   clinical-hypothesis labels; PET agrees with the methods against the label in N019 and N034. In-house rule misses
   (P015, P022, P025, P027, P028, P030) are all carried by subtle-class clusters; groups: the rule's own vote while
@@ -356,10 +356,101 @@ whether it lateralizes the epileptogenic zone (EZ) and whether each abnormality 
   with the z-first chain, results box reads the z-first rows of `multimetric_comparison.csv`; deck slide 32 ("motivation for the control-referenced regional index"),
   37 (Pipeline A "To improve" card points to the z-first index), 44 (picture + bullet B), 83 "Conclusions and next steps" rewritten in the new framing (Index 65/93,
   0.70, MRI-negative 32/47; with structure 67/93; why; did not work; localization; no 55-70 % and no 12 of 14 as headline). The order of the deck's slides is unchanged.
+  **Fig. 1 cleaned: z first only (same day, user request "old and new content are mixed; keep the new, remove the old"):** `fig1_schematic` (figsize 7.2 x 5.5)
+  now draws inputs -> "Regional pipeline (z first)" (z_s,i, P, AI_z,i, z of AI_z, mean over 37 pairs) and "Voxel-wise pipeline (z first)" (8-mm maps: z(v), P(v),
+  AI_z(v), z of AI_z, hypoperfused mass M_h, LI_M) -> one violet box "Side call, scored on controls" (sign, 95th percentile of LOO controls, sequential rule with
+  hippocampal volume, external cohort) -> "Lateralization per patient" and "Direction and location" -> reference. Removed from the diagram: LI + 14 further indices,
+  9 aggregation scores, AI(v) = 200..., z_AI, the cluster tiers, the per-cluster direction box, the strong/moderate/weak report; the box letters A/B are gone
+  (the supplement uses "Pipeline A/B" for the pre-specified analyses). **The pre-specified analyses are still what the cluster reports, Fig. 4 (calibration),
+  Fig. 5 (cases) and Tables 3-4 use: the Fig. 1 caption says so in one sentence (they compare the two sides first, same registered data, Tables 3, 4 and S10)
+  and `figS_workflow` still draws the pipelines as run. Do not drop that caption sentence.** Deck slide 5 = "Framework: one registration, two pipelines, both z
+  first" (picture, six steps, caption and notes rewritten; builder `part3.py` part 3d). The paragraph above ("Same formula in box B") describes the intermediate
+  version with both orders in box B.
   **Markdown docs brought to the current numbers (same day, before the commit):** README ("Enhanced estimators (v2)" now names the z-first index as principal and
   lists `--cross`, `ai_definitions.py`, `volume_ai_chalfont.py --stat Z_all37`), `docs/pipeline/quickstart.md` ("What to check": 65/93, 60/93, 49/93, 44/66),
   `docs/pipeline/01-overview.md`, `docs/roadmap.md` (new "Recently delivered (2026-11-18 to 2026-12-09)" block), `scripts/chalfont/CHALFONT_PLAN.md` and
   `symreg/PIPELINE_B_FACTS.md` (dated update blocks; the 2026-10-20 results are kept as first obtained), audit sections 5 and 7 (notes pointing to sections 15 and 19).
+- **Index cascade, study figure, age reference and deliverables audit (2026-12-09, later the same day; five user goals):**
+  **Top-3 index cascade** (user goal: pick the three best indices and run every later experiment with them):
+  `scripts/audit/ai_definitions.py --cascade` (`index_cascade()`; needs `prep_subject_features.py --roi-sd`) -> `ez_analysis_mdt/audit/ai_definitions/index_cascade.csv`,
+  `_per_subject.csv`. In-house ranking by the weaker side (Table S2): Glass's delta, L - R, L/R (LI is 5th; CV ratio and z of LI have the highest AUC).
+  External, index first then z against controls: temporal 59 / 60 / 61 of 93 vs LI 60; all 37 pairs 61 / 60 / 62 vs LI 61; z first 63 (L - R) and 61 (L/R) vs
+  65; sequential 66 / 63 vs 67; 8-mm voxel mass 56-57 vs 57; CV ratio 38-40 of 93 (its in-house orientation does not transfer; 61 with the opposite sign).
+  Sign agreement with LI >= 97 % of external subjects. Reading: the index form does not limit lateralization. Manuscript `tab:cascade` (S20), deck slide 26.
+  **Study figure:** `make_manuscript_figures.py::fig2_study` = main Fig. 2 "study at a glance" (deck slides 6-7); the calibration figure moved to the
+  supplement (Fig. S7). Main floats now: Tables 1 patients, 2 enhanced, 3 pipelineA, 4 rules, 5 reading (redesigned; first row = hippocampal volume beyond the
+  control range, 24 of 31 called); Figs 1 overview, 2 study, 3 enhanced, 4 sensspec, 5 cases; Eqs. 1-5 (z per side, percentile index, mean, voxel z, mass index).
+  **Fig. 4 redrawn** (`fig5_sens_spec`): four curves (z-first bold teal, 8-mm voxel mass, LI-first temporal, perfusion z dashed), calibrated-call markers read from
+  `ez_analysis_mdt/v2/<ds>/summary.csv`, horizontal lobe bars with always-temporal first.
+  **Age-matched control reference on Chalfont** (user question: in-house uses age bands, Chalfont one pooled reference; should Chalfont use bands?):
+  `ai_definitions.py --age` -> `age_reference.csv`, `age_reference_per_subject.csv`, `age_reference_diagnostics.csv`. Three references: pooled (66, pre-specified),
+  20-year bands (CH_20_39: 29 controls / 60 patients; CH_40_59: 27 / 19; 14 patients and 10 controls without a band stay pooled), age-adjusted (linear age term per
+  side mean; unknown age = pooled end to end). TC, correct of 93, pooled / bands / age-adjusted: z-first 65 / 62 / 60 (calibrated 12/14, 11/13, 15/16), LI-first temporal
+  60 / 62 / 59, LI-first all-37 61 / 62 / 59, voxel mass 57 -> 59 and 59 -> 59, sequential z-first 67 / 65 / 64. No change significant (smallest exact McNemar p 0.18
+  in the table, 0.062 over all 52 comparisons); 3-9 side changes per statistic, all near-ties (pooled |statistic| <= 0.17 vs call thresholds 1.2-1.4); not an
+  equivalence test. Diagnostics: control GM CBF falls 7.1 % per decade (rho -0.52), patients are younger (median 34 vs 40.5 y, p 0.009); the z-first statistic tracks
+  the global offset (|stat| vs offset rho -0.45; LI-first -0.13), its control SD is 0.36 at 20-39 y vs 0.92 at >= 40 y, and the pooled calibrated false positives are
+  0/29 vs 4/32. **Decision: the pooled reference stays primary (pre-specified); bands and age adjustment are sensitivity analyses; quote the z-first index as 60-65 of
+  93 and say that with age-matched controls it equals the LI-first statistics (59-62).** An independent audit found the first age-adjusted version mixed references for
+  the 13 unknown-age patients (59 -> 60 after the fix) and removed over-reaching wording. Manuscript: Methods pointer, one Selection sentence, supplement paragraph +
+  `tab:age_reference` (S26; files table is S27) in `sec:cross_cohort`; audit doc s.21; deck slide 51 "Age-matched controls"; test
+  `test_age_reference_bands_and_age_adjustment_do_not_change_the_external_result`.
+  **Cluster rule at full resolution against the age bands** (`run_chalfont_pipeline.sh tc specific` under run_capped, 14:48-16:22, 0 failed ->
+  `external_chalfont/results_zscore_bands/`; `age_reference_rule()` rows `scale == voxel_rule_clinical` in `age_reference.csv`): **56/93 (0.61;
+  L 29/43, R 27/50) vs 49/93 (0.53) pooled**, 20 calls changed, 13 gained / 6 lost (McNemar p = 0.17); LOO controls with a strong or moderate
+  call 37/66 vs 44/66; hyperperfusion-dominant maps 16 vs 24. The only statistic the bands move by more than five patients, in the direction
+  the global offset predicts, but not above the majority side (50/93, one-sided p = 0.13; 59 needed) and 56 % of controls are still called.
+  Decision unchanged: pooled stays primary; the rule row is in `tab:age_reference`, audit s.21, CHALFONT_PLAN, deck slide 51, and the test.
+  **Manuscript and deck audit (user goal: update stale sentences, merge old and new, general audit):** three read-only audit agents (main text, supplement, deck),
+  every finding checked against the outputs before it was applied. Bug found: the misdetected-cases control range for hippocampal volume used all 70 staged controls
+  (incl. the 4 excluded by QC) -> `interactive_viewer.py` now takes the 66 IDs of `v2/chalfont/R_loo_controls.csv`; cut 0.099 -> 0.087, beyond the range 24 right / 7
+  wrong (was 23 of 29), inside 38 / 24, wrong calls inside the range 24 of 31 (was 25 of 31); manuscript Table S13 row, Fig. S (control range), deck slide 75 and a test assert follow.
+  Main text: institutional names keep "Centre"; "transit-time mapping" replaces "multi-delay acquisition" as a route (both protocols are already multi-delay);
+  discordant in-house rule calls named as P015, P022, P030; sequential-rule strata by second step (z-first: HS 16/18, MRI-negative 26/42; Flow LI-first 14/18, 28/42);
+  best balanced point 0.44 external / 0.48 in-house for perfusion statistics. Supplement: `tab:league` gained four rows (sequential TC LI-first 64/93, LI-first
+  all-37 61/93, z-first voxel 59/93, thesis rule 29/93 with 53 no call), `tab:flowprior` the z-first sequential row, `tab:cascade` in booktabs, `tab:files` the audit
+  scripts; `fig5_external_cohort` and `figS_workflow` redrawn; "enhanced estimators" -> "control-referenced estimators" throughout. 54 pages, main text 4,994 on the
+  scratchpad counter, abstract 250, no undefined refs. Deck **118 slides** (builder `deck/build.py` + `part2..part6.py` in the session scratchpad): 6-7 study at a
+  glance, 26 index choice, 51 age-matched controls; later slides shifted (Index form 24-25, z-first 49-50, sens/spec 64, league 67, methods by cohort 68-70,
+  misdetected 74-81, conclusions 87, viewer tour 88-118); part 6 = 40 text fixes from the deck audit. Tests: 111 pass.
+  Lessons: (1) one canonical list of analysed control IDs (`R_loo_controls.csv`); a table with a `group == "control"` column is not that list. (2) An idempotent
+  insert script must key its guard on the text it inserts, not on a string that an earlier insert already created.
+- **One name per method in every table, key table S10, thresholding formula table (2026-12-09, evening; two user goals: method names in all
+  tables "simple, sleek, clean, proper English"; one table with a formula for each thresholding method):**
+  **Naming key** (applies to every table of the manuscript, the figures drawn by `scripts/make_manuscript_figures.py`, the viewer's
+  `MISS_METHODS` labels and the deck): names are words, not symbols; no status tags in a name ("(post hoc)", "(pre-spec.)", "(analysis 3)",
+  "(FIRST)"): status is given once by a block header, a dagger (pre-specified) or the caption; sentence case; qualifiers after a comma in the
+  order scope ("temporal" | "mesial" | "all regions", never "37 pairs"), map ("uncorrected flow"; transit-corrected is the unstated default),
+  decision ("calibrated"; as a sub-row "calibrated calls"). Canonical names: Regional laterality index; Voxel asymmetry index; Perfusion
+  z-score; Cluster rule (= the pre-specified primary rule at the clinical tier; "strong or moderate calls", "strong calls"); Z-first regional
+  index; LI-first regional statistic; Voxel-wise mass (", z first"); Hippocampal volume; Amygdalar volume; Sequential rule: volume, then
+  z-first index / then LI-first statistic; Logistic model: volume and ...; Cluster-size test; Multivariate classifier;
+  Partial-volume-corrected LI-first statistic; Nested selection among statistics; Majority side; Thesis rule; Thesis visual / regional
+  reading. Voxel rules: Primary rule, Direction-aware majority (", subtle clusters excluded"), Hypoperfusion only, Hyperperfusion only,
+  Polarity flip. Thresholding: M1 Fixed threshold, M2 Quality mask and percentile, M3 False discovery rate, M4 Bonferroni, M5
+  Threshold-free cluster enhancement (TFCE), M6 Random-field cluster extent, M7 Permutation cluster extent, M8 Gaussian mixture, M9 Otsu
+  threshold, M10 Random voxels (negative control), M11 Quality mask and TFCE (default), M12 Quality mask and Gaussian mixture, M13 Quality
+  mask and Otsu threshold. Old names that must not come back in a table: "voxel rule", "production rule", "smoothed voxel z-mass",
+  "cluster-size null", "always majority", "regional normative statistic (enhanced)", "flow map" as a row qualifier.
+  **Table S10 `tab:formulas` is the single key table**: 17 methods in three blocks (planned analyses; control-referenced estimators, post
+  hoc; other methods compared), each with a one-line description, its statistic and its side call; every other table uses the same names
+  and its caption points to S10 where a pointer existed. It sits on its own float page at `\scriptsize`.
+  **Table S3 `tab:thresholding_compare` = the thresholding formula table** (no second table): part (a) Rule = ID | Method | voxels tested
+  (A = brain mask with non-zero zAI, Q = quality mask) | "A voxel is retained if" (formula) | smallest cluster; part (b) = voxels, coverage,
+  clusters in the 17 patients. The prose list M1-M13 and its three display equations were removed (four remarks remain). Transcribed
+  from `src/thresholding.py` by an independent read of the code: M1 and M5 use the map re-standardized over A; M3/M4 p-values use a
+  within-map noise scale (sqrt(pi/2) x mean of |z| at or below its median) that is ~0.41 of the map SD under a Gaussian null, so they
+  are liberal (stated in the text); M6 k_min depends on smoothness and alpha only (resel volume, bounded 10-2000; `M6_VOXEL_PTHRESH`
+  and `M7_CLUSTER_FORMING_Z` are defined but never used); M7 permutes |z| across voxels (seed 42) and uses the 85th percentile as the
+  cluster-forming threshold; M9 maximizes between-class variance on a 256-bin histogram; M10 = 3 % of A, seeded; M11 differs from M5 in
+  voxel set, input (|z| not |z'|) and height step (max/200). Prose numbers corrected (M11 coverage 4.7 %, cluster means 6-2,332).
+  Other fixes on the way: Table S1 Glass's delta source cell ("d scaled by the right-side SD alone", as coded), Table 3 row
+  "Magnitude-weighted absolute LI", bilateral-magnitude columns are means, thesis-rule AI = 100 LI stated in S10.
+  State after these edits: manuscript 56 pages, main text 4,994 on the scratchpad counter, abstract 250, no undefined refs (tables S1-S27
+  unchanged in number; S10 p. 26, S3 p. 22); deck 118 slides (builder part7.py applies the 161 name edits + 11 chart series names; slide 51 is
+  now "Age-matched controls (external): no significant gain", slide 67 "League table of every lateralization method tested"); 111 tests pass.
+  Workflow that kept five parallel agents from colliding: agents only wrote JSON proposals (`old` must occur exactly once; numbers, refs
+  and cites preserved; private test build), one writer applied them (session scratchpad `names/`: NAMING_KEY.md, check.py, apply.py).
 - **Deck protocol slides split (2026-12-01):** old slide 7 is now 7 = "Protocol check (1/2): the four analyses" (#1-#4 only)
   and 8 = "Protocol check (2/2): one template, two starting points" (parcellation, CBF start space, step 1 ASL -> T1,
   step 2 T1 -> template, resampling; callout: both cohorts use FLIRT + FNIRT, only Chalfont's step 1 is FLIRT-only
@@ -492,9 +583,10 @@ seven signed indices are first-order equivalent (identical AUC 0.500).
 
 ## 13 thresholding methods (`src/thresholding.py`)
 
-M1 fixed |z|≥1.64, M2 quality+percentile, M3 FDR, M4 Bonferroni, M5 TFCE (95th percentile of positive TFCE,
-no permutation), M6 GRF, M7 permutation (200), M8 GMM, M9 Otsu, M10 random 3%, **M11 quality+TFCE (default)**,
-M12 quality+GMM, M13 quality+Otsu. Mean coverage of the non-zero zAI region (n=17, after the 2026-10-20 validity-rule rerun): M3 32.6%, M4 3.1%, M7 1.6% (now 2–13 clusters in every patient), M11 4.7%; M8 13.5% (no longer degenerate in P025).
+M1 fixed threshold (|z'|≥1.64, clusters ≥50), M2 quality mask and percentile, M3 false discovery rate, M4 Bonferroni, M5 TFCE (95th percentile of
+positive TFCE, no permutation), M6 random-field cluster extent, M7 permutation cluster extent (200), M8 Gaussian mixture, M9 Otsu threshold,
+M10 random voxels 3% (negative control), **M11 quality mask and TFCE (default)**, M12 quality mask and Gaussian mixture, M13 quality mask and
+Otsu threshold (rules as coded: manuscript Table S3a, README). Mean coverage of the non-zero zAI region (n=17, after the 2026-10-20 validity-rule rerun): M3 32.6%, M4 3.1%, M7 1.6% (now 2–13 clusters in every patient), M11 4.7%; M8 13.5% (no longer degenerate in P025).
 Comparison is coverage only, not accuracy (no voxel-wise ground truth).
 
 ## How to run

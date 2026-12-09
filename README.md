@@ -47,8 +47,9 @@ Cohort: 17 adults (13 with a unilateral EZ hypothesis: 8 left, 5 right) and 180 
 |---|---|
 | Calibration, gray matter with \|zAI\| ≥ 1.96 | 31% in standard MNI space; 12.6% after symmetric registration; 6.9% for controls (leave-one-out) |
 | Regional pipeline, best aggregation | AUC 0.60 (95% CI 0.28–0.90); 8/13 under leave-one-out, equal to always predicting left |
-| Voxel-wise primary rule, clinical tier | 7/13 agree with MDT; balanced accuracy 0.55 |
+| Voxel-wise primary rule, clinical tier | 7/13 agree with MDT; balanced accuracy 0.55 (always left: 8/13, 0.50) |
 | Best voxel-wise rule of all tested | 8/13; balanced accuracy 0.61 |
+| Control-referenced regional index, z first (post hoc; formulas below) | 9/13 by sign; balanced accuracy 0.68; one calibrated call, incorrect |
 | Hyperperfusion-dominant patients | 3 of 13, but the class tracks each patient's global CBF offset from the control band (ρ = 0.87), so it is an artefact of off-site controls, not a phenotype |
 | Noise budget | control SD of the voxel-wise AI is 55–70% in gray matter at 0.8 mm, so \|zAI\| ≥ 4 is unreachable at a typical voxel; region means give 9–10% (AI units) |
 
@@ -64,7 +65,7 @@ In this cohort no rule lateralized better than chance once the left-sided majori
 | Smoothed voxel-wise z-mass (v2) | 57/93 by sign (0.61); 8 calibrated calls, 7 correct |
 | Hippocampal volume asymmetry first, regional index otherwise (post hoc) | 67/93 (0.72) |
 
-The regional index and the sequential rule were chosen on these 93 patients; they are in-sample estimates.
+The regional index and the sequential rule were chosen on these 93 patients; they are in-sample estimates. With age-matched instead of pooled controls the index agrees in 60–62 of 93 patients, the same as the LI-first statistics, so it is best quoted as 60–65 of 93 (see [Enhanced estimators](#enhanced-estimators-v2)).
 
 ## Two analysis pipelines
 
@@ -221,12 +222,15 @@ Always report balanced accuracy and the majority-class baseline alongside the nu
 python scripts/chalfont/stage_chalfont.py            # subjects.csv, groups.json (no PII copied)
 python scripts/chalfont/asl_quality.py               # pre-specified QC -> qc_exclusions.json
 python scripts/chalfont/build_template_atlas.py      # fixed DK atlas in template space
-bash scripts/chalfont/run_registration.sh            # ASL -> T1 rigid, T1 -> T1_sym
-scripts/run_capped.sh chalfont 34G external_chalfont/logs/run.out -- \
-  env CHALFONT_JOBS=5 bash scripts/chalfont/run_chalfont_pipeline.sh tc all
+bash scripts/chalfont/run_registration.sh            # ASL -> T1 (rigid: whole-head normmi fit refined by boundary-based registration), T1 -> T1_sym (flirt + fnirt)
+scripts/run_capped.sh chalfont 52G external_chalfont/logs/run.out -- \
+  env CHALFONT_JOBS=4 bash scripts/chalfont/run_chalfont_pipeline.sh tc all        # primary: pooled controls
+# sensitivity analysis, after the primary chain has finished: 20-year control age bands
+scripts/run_capped.sh chalfont-bands 52G external_chalfont/logs/run_bands.out -- \
+  env CHALFONT_JOBS=4 bash scripts/chalfont/run_chalfont_pipeline.sh tc specific
 ```
 
-Outputs go to `external_chalfont/results_zscore/` (gitignored), including `lateralization/eval_*.csv` with the primary endpoint, the rule × tier grid and the control false-positive rates.
+Outputs go to `external_chalfont/results_zscore/` (gitignored), including `lateralization/eval_*.csv` with the primary endpoint, the rule × tier grid and the control false-positive rates. The age-band run writes the same files to `external_chalfont/results_zscore_bands/`; the pooled reference is the pre-specified primary one.
 
 ## Enhanced estimators (v2)
 
@@ -240,6 +244,9 @@ python scripts/v2/multimetric_comparison.py --dataset chalfont   # all metrics, 
 python scripts/v2/multimetric_comparison.py --cross              # every method on both cohorts, baseline tests
 python scripts/audit/ai_definitions.py --dataset both            # index forms and order of operations, regional and per voxel
 python scripts/audit/volume_ai_chalfont.py --stat Z_all37        # hippocampal volume first, then the z-first index (sequential rule)
+for d in inhouse chalfont; do python scripts/v2/prep_subject_features.py --dataset $d --roi-sd; done   # once: within-region voxel SD, needed by --cascade
+python scripts/audit/ai_definitions.py --cascade                 # the three best-ranked in-house indices carried through every later stage
+python scripts/audit/ai_definitions.py --age                     # external cohort: pooled controls vs 20-year age bands vs an age-adjusted reference
 python scripts/v2/advanced_lateralization.py --dataset chalfont  # exploratory covariate model + antisymmetric classifier
 ```
 
@@ -250,13 +257,18 @@ Two regional statistics are computed, both against the controls of the same coho
 
 A calibrated call is made only when the statistic exceeds the 95th percentile of the leave-one-out controls, so the false-positive rate is known before any patient is read. The z-first index was selected on the external cohort (post hoc): its gain over the LI-first statistic is 5 of 93 patients (exact McNemar p = 0.33) and a form chosen on half the patients reaches a balanced accuracy of 0.60 in the other half.
 
+Two sensitivity analyses bound that result (both post hoc, external cohort, `ez_analysis_mdt/audit/ai_definitions/`):
+
+- **Index choice** (`--cascade` → `index_cascade.csv`; test `test_index_cascade_top_three_indices_end_where_li_ends`): the three indices ranked best in-house (Glass's Δ, L − R, L/R), carried beside LI through every later stage, end where LI ends: 58–62 of 93 against 60–61 for the LI-first regional statistic, 61–63 against 65 for the z-first index, 63–66 against 67 with hippocampal volume first and 56–57 against 57 per voxel on the 8-mm maps (majority side 50 of 93; smallest paired exact McNemar p = 0.29). The CV ratio, which has the highest in-house AUC, reverses its orientation externally (32–40 of 93 as selected in-house). The form of the asymmetry index does not limit lateralization; the reference to same-scanner controls, regional averaging and the structural prior do.
+- **Age of the controls** (`--age` → `age_reference*.csv`; test `test_age_reference_bands_and_age_adjustment_do_not_change_the_external_result`): in-house patients are compared with the 60 controls of their 20-year age band, external patients with all 66 controls pooled (pre-specified). With age bands applied externally (29 controls aged 20–39 y for 60 patients, 27 aged 40–59 y for 19; 14 patients and 10 controls keep the pooled reference) or with an age-adjusted reference (control mean linear in age), the z-first index agrees in 62 (balanced accuracy 0.66) and 60 (0.63) of 93 against 65 (0.70) pooled, the LI-first statistics in 59–62 (60–61 pooled), the sequential rule in 65 and 64 (67 pooled) and the 8-mm voxel mass in 59 with bands (57 pooled); the calibrated calls of the index are 11/13 and 15/16 correct (12/14 pooled). The side changes in 3–9 of 93 patients, all near-ties, and no change is significant (smallest p = 0.18; 93 patients cannot show equivalence either). Gray-matter CBF falls by 7 % per decade in the controls (ρ = −0.52), but the laterality index correlates with age in only 6 of 37 pairs; the spread of the index does depend on age (control SD 0.36 at 20–39 y, 0.92 from 40 y), so a reference range that widens with age would make the calibrated call equally strict at every age. The pooled reference stays primary; the z-first index is best quoted as 60–65 of 93 (majority side 50 of 93), and with age-matched controls it equals the LI-first statistics. The full-resolution voxel chain with age bands is `run_chalfont_pipeline.sh tc specific` (→ `external_chalfont/results_zscore_bands/`, primary-endpoint block in `lateralization/eval_primary_endpoint.txt`). The pre-specified cluster rule, re-run at full resolution against the age bands (`run_chalfont_pipeline.sh tc specific`), agrees in 56 of 93 (balanced accuracy 0.61) against 49 (0.53) pooled (13 gained, 6 lost, p = 0.17) and calls 37 of 66 controls against 44: the largest movement of any statistic, still not above the majority side (50 of 93).
+
 ## Methods audit
 
 `docs/audit/METHODS_AUDIT_2026-10-20.md` records, with evidence, why the voxel-wise method cannot lateralize (noise budget, global-offset direction class, tier definition, no cluster null, no regional control reference), two independent code reviews, the enhanced estimators on both datasets, the multi-metric view and the recommended path (regional inference, same-scanner controls, calibrated thresholds, acquisition SNR, multimodal data, outcome-defined reference sides).
 
 ## Memory-safe execution
 
-Steps 01–03 can use 5–23 GB per subject job on the 0.8 mm grid. Launch long runs through `scripts/run_capped.sh <name> <MemoryMax> <log> -- <cmd>`: the job runs in its own systemd scope with a hard memory cap, no swap, pinned BLAS threads and detached from the terminal, so an out-of-memory condition kills one job, never the desktop session. Never run two pipelines at once; `CHALFONT_JOBS=5` is a safe default on a 64 GB machine.
+Per-subject jobs of steps 01–03 peak at 1–9 GB on the 0.8 mm grid (step 03 up to 23 GB on cluster-rich subjects). Launch long runs through `scripts/run_capped.sh <name> <MemoryMax> <log> -- <cmd>`: the job runs in its own systemd scope with a hard memory cap, no swap, pinned BLAS threads and detached from the terminal, so an out-of-memory condition kills one job, never the desktop session. Never run two pipelines at once. The external chain was last run with `CHALFONT_JOBS=4` and a 52 GB cap on a 64 GB machine; with 5 jobs, step 03 of two cluster-rich subjects was killed at the cap.
 
 ## Data layout
 
@@ -293,7 +305,7 @@ results_analysis/               # per-patient regional asymmetry tables (Pipelin
 ez_analysis_mdt/                # regional ROC, LOOCV, stratified voxel-wise analyses
 ez_analysis_mdt/v2/<dataset>/   # enhanced estimators: summary, strata, multimetric_comparison
 v2_features/<dataset>/          # ROI means and smoothed maps (rebuild with scripts/v2/prep_subject_features.py)
-external_chalfont/              # external cohort: metadata, atlas, sym_perf, results_zscore (all gitignored)
+external_chalfont/              # external cohort: metadata, atlas, sym_perf, results_zscore, results_zscore_bands (age-band sensitivity run) (all gitignored)
 visual_analysis/                # figures and per-patient overlays
 ```
 
@@ -315,21 +327,26 @@ Several indices are monotone transforms of one another; seven signed indices giv
 
 Implemented in `src/thresholding.py`. The default is M11 (quality mask + TFCE). The comparison reports coverage and cluster counts only; it is not an accuracy ranking, because the MDT label gives a side and not a voxel-wise extent.
 
-| ID | Method | Notes |
-|---|---|---|
-| M1 | Fixed z + cluster | \|z\| ≥ 1.64, ≥ 50 voxels |
-| M2 | Quality + percentile | 90th percentile within the bilateral quality mask |
-| M3 | Benjamini–Hochberg FDR | q = 0.05 |
-| M4 | Bonferroni | α = 0.05 |
-| M5 | TFCE | Smith and Nichols 2009 |
-| M6 | Gaussian random field | Worsley et al. 1996 |
-| M7 | Permutation | spatial permutation of \|z\| within the quality mask, cluster-extent null, 200 permutations |
-| M8 | Gaussian mixture model | |
-| M9 | Otsu | |
-| M10 | Random baseline | 3% of voxels, null reference |
-| M11 | **Quality + TFCE** | Default |
-| M12 | Quality + GMM | |
-| M13 | Quality + Otsu | |
+| ID | Method | Voxels tested | A voxel is retained if | Smallest cluster (voxels) |
+|---|---|---|---|---|
+| M1 | Fixed threshold | A | \|z′\| ≥ 1.64 | 50 |
+| M2 | Quality mask and percentile | Q | \|z\| ≥ 90th percentile of \|z\| | 10 |
+| M3 | False discovery rate | Q | p ≤ p\* (Benjamini–Hochberg, q = 0.05) | – |
+| M4 | Bonferroni | Q | p ≤ 0.05 / N | – |
+| M5 | Threshold-free cluster enhancement (TFCE) | A | TFCE of \|z′\| (E = 0.5, H = 2, height step 0.1) ≥ 95th percentile of its positive values | 10 |
+| M6 | Random-field cluster extent | Q | \|z\| ≥ 85th percentile | k_min from the map's smoothness (α = 0.05), within 10–2000 |
+| M7 | Permutation cluster extent | Q | \|z\| ≥ 85th percentile | 95th percentile of the largest cluster over 200 permutations of \|z\| across voxels |
+| M8 | Gaussian mixture | A | posterior of the highest-mean component of a three-component mixture of \|z\| > 0.5 | 10 |
+| M9 | Otsu threshold | A | \|z\| ≥ Otsu cut (256-bin histogram) | 10 |
+| M10 | Random voxels (negative control) | A | one of the 3 % of voxels drawn at random | – |
+| M11 | **Quality mask and TFCE** (default) | Q | as M5 on \|z\|, height step max\|z\| / 200 | 10 |
+| M12 | Quality mask and Gaussian mixture | Q | as M8, fitted within Q | 10 |
+| M13 | Quality mask and Otsu threshold | Q | as M9, computed within Q | 10 |
+
+z = zAI; z′ = the map re-standardized to zero mean and unit SD over A; A = brain-mask voxels with a non-zero zAI; Q = the voxels of A where the CBF of
+the voxel and of its mirror both exceed 10 % of the median CBF; p = 2[1 − Φ(\|z\| / σ₀)] with σ₀ = √(π/2) × the mean of the \|z\| values at or below
+their median (a within-map noise scale, about 0.41 of the map SD under a Gaussian null, so M3 and M4 are liberal); clusters are 18-connected. The
+table is transcribed from the code; the manuscript's Supplementary Table S3 carries the same rules with the coverage of each method.
 
 ## Reporting tiers and the 37-region clinical scope
 

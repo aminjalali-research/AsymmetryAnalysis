@@ -751,3 +751,140 @@ Reading: at the voxel scale the order of the two operations makes no detectable 
 of §19 (z = 4 needs 227 % z first vs 230 % asymmetry first). The diagram therefore labels the form as the 8-mm variant; the production cluster rule
 (`02_compute_zai.py`, `06_clinical_interpretation.py`) is unchanged and still uses the asymmetry-first z_AI. The direct ratio
 [z(v) − z(v̄)]/[z(v) + z(v̄)] is not drawn: its denominator is negative in 53–55 % of control voxel pairs.
+
+
+## 20. The three best-ranked indices carried through every stage (index cascade, 2026-12-09)
+
+**Question (user goal).** The planned index is the laterality index LI, which is fifth in the in-house ranking of the 15 indices
+(manuscript Table S2: weaker side first, then balanced accuracy, then AUC). Would one of the better-ranked indices have led to a better
+end result? `python scripts/audit/ai_definitions.py --cascade` (`index_cascade()`, `cascade_selection_stability()`; needs the within-region
+voxel SD from `scripts/v2/prep_subject_features.py --roi-sd`) → `ez_analysis_mdt/audit/ai_definitions/index_cascade.csv`,
+`index_cascade_per_subject.csv`. The three best-ranked indices (Glass's delta (L − R)/s_R, the difference L − R, the ratio L/R) are selected
+on the 13 in-house patients only and carried, beside LI, through: (1) the six signed aggregation scores without controls (in-house,
+leave-one-out); (2) the index per region pair, referenced to the controls, averaged over a set of pairs, sign = side, calibrated call beyond
+the 95th percentile of leave-one-out controls; (3) the same shape after each side was referenced to the controls first; (4) the sequential
+rule with hippocampal volume first; (5) the hypoperfused mass per voxel on 8-mm maps. The two indices with the highest in-house AUC (CV ratio,
+within-patient z of LI) are carried for comparison; the third (hyperperfusion ratio) is direction-blind and cannot name a side.
+
+| Stage | LI | Glass's Δ | L − R | L / R | CV ratio | z of LI |
+|---|---|---|---|---|---|---|
+| 0  In-house ranking of the 15 indices (13 patients): rank; left, right correct; AUC | rank 5: 7/8, 2/5; 0.50 | rank 1: 6/8, 3/5; 0.55 | rank 2: 6/8, 3/5; 0.53 | rank 3: 6/8, 3/5; 0.53 | rank 4: 8/8, 2/5; 0.65 | rank 12: 3/8, 5/5; 0.62 |
+| 1  In-house, six aggregation scores without controls: leave-one-out correct of 13, range | 0–8 | 0–9 | 0–7 | 0–8 | 4–8 | 0–7 |
+| 2  External, index first, then z against controls, temporal pairs: correct of 93 (balanced accuracy) | 60 (0.64) | 59 (0.63) | 60 (0.64) | 61 (0.65) | 38 (0.40) | 46 (0.49) |
+| calibrated calls, temporal pairs: correct / made | 12/14 | 11/14 | 10/12 | 11/13 | 1/12 | 6/9 |
+| 2  External, index first, then z against controls, all 37 pairs: correct of 93 (balanced accuracy) | 61 (0.65) | 61 (0.65) | 60 (0.64) | 62 (0.66) | 40 (0.43) | – |
+| calibrated calls, all 37 pairs: correct / made | 11/13 | 14/16 | 9/12 | 12/14 | 4/12 | – |
+| mesial pairs, sign as selected in-house; with the opposite sign | – | – | – | – | 32; 61 | – |
+| 2  In-house, same statistic, all 37 pairs: correct of 13 (balanced accuracy) | 8 (0.57) | 8 (0.57) | 8 (0.57) | 8 (0.57) | 7 (0.59) | – |
+| 3  External, each side referenced to controls first, all 37 pairs | 65 (0.70) | as L − R | 63 (0.68) | 61 (0.66) | – | – |
+| calibrated calls: correct / made | 12/14 | as L − R | 9/12 | 8/11 | – | – |
+| 4  External, hippocampal volume first, then the stage-3 statistic | 67 (0.72) | as L − R | 66 (0.71) | 63 (0.68) | – | – |
+| 5  External, per voxel on 8-mm maps (hypoperfused mass) | 57 (0.61) | – | 56 (0.60) | 57 (0.61) | – | – |
+
+Counts are patients lateralized by sign, of 93 external or 13 in-house unilateral patients, with balanced accuracy; majority side 50/93, 8/13.
+
+**Findings.**
+1. **The selection is noise.** All four indices lateralize 9 of 13 in-house patients in-sample (AUC 0.50–0.55), and the same three lead the
+   ranking in only 4 of 13 leave-one-out samples.
+2. **The three are near-copies of LI once referenced to controls** (Spearman with the LI statistic ≥ 0.99, same sign in ≥ 97 % of
+   external subjects), so they end where LI ends: 58–62/93 vs 60–61 at stage 2, 61–63 vs 65 at stage 3, 63–66 vs 67 at stage 4,
+   56–57 vs 57 per voxel; largest net change 4 patients, smallest exact McNemar p = 0.29 (Flow map 0.38).
+3. **The indices that carry different information do not transfer.** The CV ratio was selected in-house with the orientation "lower on the
+   EZ side", which for similar voxel SDs means *higher* perfusion on that side; externally that orientation gives 32–40/93
+   (the opposite, physiologically expected sign 53–61). The within-patient z of LI gives 45–46/93.
+
+**Caveats (independent read-only audit, all applied).** Stage 1 is not comparable with the later stages (Pipeline A uses 11 temporal / 4
+mesial pairs and refits orientation and cut in every fold). Glass's delta has no z-first form of its own; its stage 3–4 entries are those of
+the difference and are marked as shared. The percentile ratio P_L/P_R − 1 is not antisymmetric and calls the left side more often, so part of
+its deficit is structural. The LI shape leads only for the 37-pair z-first statistic, which was itself chosen on these 93 patients (temporal
+pairs: difference of z 61, LI shape 58). The external cohort is a held-out test of the *choice of index* only; the z-first reference, the
+37-pair set and the sequential rule were developed on it. **Reading:** the form of the regional index does not limit lateralization; reference
+to same-scanner controls, regional averaging and the structural prior do. Manuscript: Methods clause in the regional section, one Results
+sentence, supplement paragraph + Table S20 (`tab:cascade`) in the index-form section; deck slide "Index choice: the top three indices end
+where LI ends"; test `test_index_cascade_top_three_indices_end_where_li_ends`.
+
+## 21. Age matching of the control reference in the external cohort (2026-12-09)
+
+**Question.** In-house, every patient is compared with the 60 HCP controls of the same 20-year age band. In the external cohort all 66
+same-scanner controls form one reference (`band_policy = all`, fixed in `scripts/chalfont/CHALFONT_PLAN.md` before any result; the plan
+lists age-band references as a sensitivity analysis). Should the external cohort follow the in-house design?
+
+**What was run** (`python scripts/audit/ai_definitions.py --age` → `ez_analysis_mdt/audit/ai_definitions/age_reference.csv`,
+`age_reference_per_subject.csv`, `age_reference_diagnostics.csv`; test
+`test_age_reference_bands_and_age_adjustment_do_not_change_the_external_result`). Three references, same features, same statistics:
+
+| Reference | Definition | Controls behind a patient |
+|---|---|---|
+| pooled (as run) | all 66 controls | 66 |
+| age bands (in-house design) | `dataset_config.configure("chalfont", band_policy="specific")`: CH_20_39, CH_40_59; a band with fewer than 20 controls is not used | 29 for 60 patients, 27 for 19; the 14 patients without a usable age band (13 without a recorded age, one aged 19) keep the pooled 66 |
+| age-adjusted | control mean of every regional value a straight line in age, SD of the residuals (n − 2); z-first: the per-side z and the index are both age-adjusted | all 63 controls with a recorded age; a subject without a recorded age keeps the pooled statistic end to end |
+
+Each control is scored once, leave-one-out, in its own band (10 controls stay on the pooled reference: five aged 60 or more, two aged 19,
+three without a recorded age); the calibrated threshold is the 95th percentile of |statistic| over all 66 scored controls, as in-house.
+
+**Why age could matter.** Age is recorded for 63/66 controls (median 40.5 y, 19.1–66.5) and 80/93 patients (median 34.3 y, 19.4–59.5;
+Mann–Whitney p = 0.009). In the controls gray-matter CBF falls with age (Spearman ρ = −0.52, −7.1 % per decade; Flow map −9.4 %), and
+71 of the 74 regional side values correlate with age (median |ρ| 0.46). The laterality index does not: 6 of 37 pairs (median |ρ| 0.16).
+
+**Results (TC map; patients lateralized by sign of 93, balanced accuracy; gained / lost against pooled, exact McNemar p).**
+
+| Statistic | Pooled | Age bands | gained / lost (p) | Age-adjusted | gained / lost (p) |
+|---|---|---|---|---|---|
+| Z-first index, 37 pairs | 65 (0.70) | 62 (0.66) | 1 / 4 (0.38) | 60 (0.63) | 2 / 7 (0.18) |
+| calibrated calls, correct / made | 12/14 | 11/13 | – | 15/16 | – |
+| LI-first statistic, temporal pairs | 60 (0.64) | 62 (0.66) | 4 / 2 (0.69) | 59 (0.63) | 1 / 2 (1.00) |
+| calibrated calls | 12/14 | 13/16 | – | 12/15 | – |
+| LI-first statistic, 37 pairs | 61 (0.65) | 62 (0.66) | 3 / 2 (1.00) | 59 (0.63) | 1 / 3 (0.62) |
+| calibrated calls | 11/13 | 14/16 | – | 12/15 | – |
+| Voxel-wise mass, 8 mm, asymmetry first | 57 (0.61) | 59 (0.63) | 3 / 1 (0.62) | – | – |
+| Voxel-wise mass, 8 mm, z first | 59 (0.63) | 59 (0.63) | 4 / 4 (1.00) | – | – |
+| Volume first, then z-first index | 67 (0.72) | 65 (0.70) | 1 / 3 (0.62) | 64 (0.68) | 2 / 5 (0.45) |
+| Volume first, then LI-first temporal | 64 (0.68) | 64 (0.68) | 2 / 2 (1.00) | 63 (0.67) | 0 / 1 (1.00) |
+
+Flow map: z-first 64 / 62 / 62, LI-first temporal 64 / 63 / 64, 37 pairs 62 / 60 / 62; sequential 67 / 65 / 65 (z-first) and 67 / 67 / 68
+(LI-first temporal). By band, z-first index: CH_20_39 39 of 60 (pooled 42), CH_40_59 14 of 19 (14), no band 9 of 14 (9); LI-first temporal
+41 (38), 12 (13), 9 (9).
+| Cluster rule (pre-specified, full resolution; chain of 2026-12-09) | 49 (0.53) | 56 (0.61) | 13 / 6 (0.17) | – | – |
+| &nbsp;&nbsp;healthy controls given a strong or moderate call | 44/66 | 37/66 | – | – | – |
+| &nbsp;&nbsp;hyperperfusion-dominant patient maps | 24 | 16 | – | – | – |
+
+**Cluster rule at full resolution** (`run_chalfont_pipeline.sh tc specific` -> `external_chalfont/results_zscore_bands/`; scored by `age_reference_rule()`): the pre-specified cluster rule (clinical tier) agrees in **56 of 93** (balanced accuracy 0.61; left 29 of 43, right 27 of 50) under the age bands against **49 of 93** (0.53) pooled: 20 calls change, 13 gained and 6 lost (exact McNemar p = 0.17). Healthy controls given a strong or moderate call fall from 44 to 37 of 66 (67 % to 56 %) and hyperperfusion-dominant patient maps from 24 to 16. The rule moves more than any regional statistic, in the direction the global offset predicts, but 56 of 93 is not above the majority side (50 of 93; exact one-sided p = 0.13; 59 needed) and more than half of the controls still receive a call. This is the only statistic the age bands move by more than five patients; it does not change the decision (pooled reference pre-specified, change not significant, bands of 27-29 controls), but it supports a normative model of the control mean and variance against age as the next refinement of the voxel-wise pipeline.
+
+**Findings.**
+1. **No gain, no significant change.** For the regional and 8-mm statistics of the table the side changes in 3–9 of 93 patients (the full-resolution cluster rule: 20, see above), and every changed call is a
+   near-tie (pooled |statistic| ≤ 0.17 against a calibrated threshold of about 1.2). Smallest exact McNemar p = 0.18 among them (0.17 for the cluster rule) and 0.06
+   over all 52 comparisons written to the CSV (LI-first mesial, age-adjusted, 0 gained / 5 lost), which is what chance gives. With about
+   ten discordant patients the test needs at least nine to go one way, so this is not evidence of equivalence: a difference of up to about
+   ten percentage points cannot be excluded.
+2. **The z-first index falls under both references and on both maps** (TC −3 / −5, Flow −2 / −2); its changed calls move to the right side
+   (4 of 5 with bands, 9 of 9 age-adjusted: left sensitivity falls, right sensitivity stays). The LI-first statistics move by at most two
+   patients in either direction. Under age-matched controls the two forms agree in the same number of patients (60–62 vs 59–62), so the
+   index is better quoted as **60–65 of 93**; this matches its split-half estimate (0.60) and the non-significant gain over LI-first
+   (McNemar p = 0.33, section 19). The index was selected under the pooled reference.
+3. **The z-first index is not free of the global offset.** Its magnitude rises as the subject's gray-matter CBF falls (Spearman ρ = −0.45
+   in patients, −0.47 in controls; LI-first 37-pair statistic −0.13 and −0.16), because the percentile ratio is steeper when both sides lie
+   below the control mean. This is why it responds to the reference and LI hardly does.
+4. **Age acts on the spread of the statistic.** Control |statistic| against age: ρ = 0.39 (z-first), 0.37 (LI-first temporal), 0.32
+   (37 pairs). Control SD of the z-first index: 0.36 at 20–39 y against 0.92 from 40 y; under the pooled reference its four calibrated
+   false positives are all 40 or older (0 of 29 vs 4 of 32). Bands balance them (2 and 2; ρ falls to 0.22). A reference range that widens
+   with age would make the calibrated call equally strict at every age; it does not change the side.
+5. **One-sided statistics do depend on the reference.** The patients' median gray-matter CBF is 5.3 % below the pooled control mean, 9.3 %
+   below the mean of the controls of their band and 7.1 % below the age-adjusted mean (in SD units −0.28 / −0.48 / −0.42, but the SD differs
+   by reference). Patients more than 1 SD above the reference: 12 / 7 / 8; more than 1 SD below: 23 / 27 / 30. The pooled reference
+   understates the global deficit of the younger patients, which bears on the perfusion z-score (#3) and the hypo / hyper class.
+
+**Caveats (independent read-only audit, all applied).** The audit reproduced every number with an independent implementation (regional,
+sequential and 8-mm voxel statistics, both maps) and found no leakage and no band-assignment error. Its corrections: (i) the band reference
+is a hybrid, not the in-house design (14 patients and 10 controls stay on the pooled controls; 27–29 controls per band against 60 in-house);
+(ii) the first version of the age-adjusted z-first statistic mixed references for subjects without a recorded age (pooled per-side z, then an
+age-adjusted control index); they now keep the pooled statistic end to end, which changed 59 to 60 of 93 (N048 no longer flips); (iii)
+"age matching costs precision without removing a bias" is not shown and was dropped: the lowest counts come from the age-adjusted reference,
+which keeps 63 controls, and the young band's LI SD is 0.87 of the pooled one; (iv) "not significant" is not "equivalent" (power: finding 1);
+(v) the nested leave-one-out variant (a control also removed from the other controls' first-level reference) moves the threshold from 1.18
+to 1.13 and changes no calibrated call.
+
+**Decision.** The pooled reference stays the primary one: it was fixed before the outputs existed, a band halves the control sample, and 13
+patients have no recorded age. The age-matched references are reported as a sensitivity analysis (manuscript: Methods pointer, one sentence
+in the Results paragraph on selection, supplement paragraph and Table `tab:age_reference` in the section on method performance by cohort;
+deck slide "Age-matched controls for the external cohort: no gain"). Refinement that the data cannot yet support: a normative model of the
+control mean and variance against age, fitted to more controls than 66.

@@ -27,8 +27,10 @@ because the zAI map is antisymmetric and every finding appears in both hemispher
 - 3 sex-pooled bands of 60 (FM_20_39, FM_40_59, FM_60_79); 180 total, 90 F / 90 M; HCP Aging/Development.
 - FM_20_39 = 30 HCP-Development (age <= 21) + 30 HCP-Aging (age >= 36); no control aged 22-35.
 
-## Direction of abnormality (|z_perf| >= 2 per side; research tier |zAI| >= 3, >= 50 voxels)
-- Cohort pairs: subtle 3883, hypo 698, hyper 562, mixed 2 (median 313 per patient, range 128-399).
+## Direction of abnormality (|z_perf| >= 2 per side; clusters at |zAI| >= 1.96, >= 50 voxels)
+- Cohort pairs: subtle 3883, hypo 698, hyper 562, mixed 2 (median 313 per patient, range 128-399). These are the
+  1.96-cluster counts (verified 2026-11-03; the heading said research tier before). Research tier (peak |zAI| >= 3):
+  subtle 3421, hypo 688, hyper 442, mixed 2 (median 275, range 90-373).
 - Hyperperfusion-dominant by volume: P015 (107 hyper / 6 hypo pairs; right sided), P029 (51/5; left),
   P030 (66/12; right). Hypo-dominant example: P027 (151 hypo / 2 hyper; left sided).
 - The class tracks the patient's whole-brain CBF offset from the HCP band (Spearman rho = 0.87, p = 5e-6):
@@ -44,7 +46,8 @@ because the zAI map is antisymmetric and every finding appears in both hemispher
   polarity flip at the clinical tier). Always predicting left: 8/13, 0.50.
 - Call strength: strong 2/2 agree (P024 post-resection, P029), moderate 2/5, weak 3/5.
 - Volume index AUC 0.55 (95% CI 0.09-1.00); 0.44 without P024.
-- The in-house best rule did not replicate externally (Chalfont 50/93, 0.54).
+- The in-house best rule did not replicate externally (Chalfont 50/93, 0.54 as first obtained; 49/93, 0.53 on the
+  current ASL-to-T1 matrices; majority side 50/93).
 - Source: `scripts/clinical_stratified_analysis.py` -> `ez_analysis_mdt/clinical_*.csv`.
 
 ## Thresholding (results_zscore/asymmetry/summary/all_patients_method_summary.csv, n=17, mean coverage %)
@@ -75,3 +78,7 @@ because the zAI map is antisymmetric and every finding appears in both hemispher
   Hippocampal volume first, then the regional index: 67/93 (0.72). All post hoc, selected on these patients.
 - The z-first order per voxel (8-mm maps, scripts/audit/ai_definitions.py): 59/93 against 57/93 asymmetry first (McNemar p = 0.69);
   the production maps of 02_compute_zai.py remain asymmetry first.
+- Control reference (2026-12-09): in-house patients use the 60 controls of their 20-year band; the external cohort uses all 66 controls pooled
+  (pre-specified). External age bands (29 and 27 controls) or an age-adjusted reference give 62 / 60 of 93 for the z-first index (65 pooled) and
+  59-62 for the LI-first statistics; the full-resolution cluster rule gives 56 of 93 with bands against 49 pooled (13 gained, 6 lost, p = 0.17;
+  controls called 37 vs 44 of 66): no significant change, pooled stays primary (docs/audit/METHODS_AUDIT_2026-10-20.md, section 21).

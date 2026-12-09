@@ -8,8 +8,9 @@
 ## Purpose
 
 Pipeline B Step 3 (`02_compute_zai.py`) produces a per-patient cluster
-report CSV with hundreds of rows (433 for P015, 476 for P020). A
-surgeon cannot interpret a 433-row spreadsheet; they need a deterministic
+report CSV with hundreds of rows (a median of 313 mirrored cluster pairs
+per patient, two rows per pair). A surgeon cannot interpret such a
+spreadsheet; they need a deterministic
 prediction with a confidence label and an explicit agree/disagree with
 the MDT ground truth. This step does exactly that: it filters the cluster
 report to the 37-ROI clinical scope, applies surgical thresholds, computes
@@ -63,15 +64,15 @@ only when `--all` is passed):
 
 ## Tiers as implemented (audit 2026-10-20)
 
-Step 2 forms clusters at |zAI| ≥ 1.96 with ≥ 50 voxels. This script keeps a cluster when its **peak** |zAI| reaches `--peak-threshold` and its extent at 1.96 reaches `--size-threshold`; the tiers are therefore not "≥ 100 contiguous voxels all above 4". The maps of step 3 use a voxel threshold of 3. In the external cohort, 56 % of healthy controls scored leave-one-out receive a strong or moderate call at the clinical tier, so call strength must be read together with that false-positive rate (`external_chalfont/results_zscore/lateralization/eval_control_false_positives.csv`).
+Step 2 forms clusters at |zAI| ≥ 1.96 with ≥ 50 voxels. This script keeps a cluster when its **peak** |zAI| reaches `--peak-threshold` and its extent at 1.96 reaches `--size-threshold`; the tiers are therefore not "≥ 100 contiguous voxels all above 4". The maps of step 3 use a voxel threshold of 3. In the external cohort, 67 % (44/66) of healthy controls scored leave-one-out receive a strong or moderate call at the clinical tier (56 %, 37/66, with the first ASL-to-T1 matrices), and the rule agrees with the reference side in 49/93 patients (balanced accuracy 0.53; majority side 50/93), so call strength must be read together with that false-positive rate (`external_chalfont/results_zscore/lateralization/eval_control_false_positives.csv`).
 
 ## Default thresholds
 
 | Threshold | Default | Source / rationale |
 |---|---|---|
-| `--peak-threshold` | **\|zAI\| ≥ 4** | Boscolo Galazzo 2016 (focal hyper-/hypoperfusion in pre-surgical ASL); Gennari 2025 (surgical-grade ASL-PASL asymmetry) |
+| `--peak-threshold` | **\|zAI\| ≥ 4** | Matches the z > 4 operating point of symmetrized FDG-PET asymmetry maps (PASCOM Z4C; Aslam et al. 2022, doi:10.3171/2022.6.JNS22717). The 2026-10-20 audit shows that at the ASL noise level this tier is reached mainly at tissue boundaries, coverage edges and cavities |
 | `--size-threshold` | **≥ 100 voxels** at MNI 0.8 mm iso | ≈ 51 mm³ minimum focal cluster — slightly above the FreeSurfer cortical-thickness vertex sampling, suppresses subvoxel noise |
-| 37-ROI clinical scope | 3 subcortical pairs (Thal/Hipp/Amyg) + 34 Desikan-Killiany cortical pairs = 76 FreeSurfer labels | Project policy (see `CLAUDE.md` "34 Cortical + 6 Subcortical Paired Regions"); excludes basal-ganglia + cerebellum + ventricles + white matter that are not surgical targets |
+| 37-ROI clinical scope | 3 subcortical pairs (Thal/Hipp/Amyg) + 34 Desikan-Killiany cortical pairs = 76 FreeSurfer labels | Project policy (see `CLAUDE.md`, "Clinical scope — 37 ROI pairs"); excludes basal-ganglia + cerebellum + ventricles + white matter that are not surgical targets |
 
 Both thresholds are tunable via CLI; report headers show the exact values
 that produced the result.
@@ -149,14 +150,26 @@ of whether the deviation is hyperperfusion or hypoperfusion. Direction
 hypometabolism vs. FCD-II / post-ictal active hyperperfusion) — not a
 side-flipping switch.
 
-**Why this replaced polarity flip.** ~40% of FCD lesions in pediatric
-ASL are hyperperfused rather than hypoperfused (Ferrari et al. 2024,
-doi:10.1038/s41598-024-58352-9), and post-ictal imaging within minutes
-of a seizure shows ipsilateral hyperperfusion that transitions to
-hypoperfusion by ~1 hour (Sierra-Marcos et al. 2017,
-doi:10.1093/brain/awx241; Shimogawa et al. 2017). A polarity-flip rule
-that assumes hypoperfusion will systematically mis-classify the
-hyperperfused subset.
+**Why this replaced polarity flip.** Epileptogenic lesions are not always
+hypoperfused: 6 of 16 pediatric FCD scans with a perfusion change were
+hyperperfused (Gennari et al. 2024, doi:10.1038/s41598-024-58352-9), and
+6 of 15 ASL abnormalities in drug-resistant neocortical epilepsy were
+hyperperfusion (Sierra-Marcos et al. 2016, doi:10.1111/ene.12826). The
+direction also depends on the time since the last seizure: ictal
+hyperperfusion on ASL (Shimogawa et al. 2017,
+doi:10.1016/j.eplepsyres.2016.12.008) and postictal hypoperfusion at the
+seizure-onset zone (Gaxiola-Valdez et al. 2017, doi:10.1093/brain/awx241).
+A polarity-flip rule that assumes hypoperfusion mis-classifies the
+hyperperfused subset. (Citations corrected 2026-12-09 against PubMed: the
+DOIs 10.1038/s41598-024-58352-9 and 10.1093/brain/awx241 were attributed to
+other first authors before.)
+
+**Limit found later (audits 2026-10-20 and 2026-12-02).** With off-site
+controls the hyper class mostly tracks the patient's global CBF offset from
+the control band (in-house ρ ≈ 0.87). At 44 hand-drawn lesions of the
+external cohort the lesion was lower than its mirror in 37 and beyond the
+control range as hyperperfused in one. The class is kept as a descriptor
+and should not choose the side.
 
 **Legacy fallback.** `06_clinical_interpretation.py` checks for the
 `ez_side_pred` column. When the column is missing (older 11-column
@@ -172,9 +185,10 @@ between the algorithm's prediction and the MDT ground truth from
 
 | Value | Meaning |
 |---|---|
-| `agree` | Algorithm's L/R/B prediction matches MDT exactly (or matches the dominant side of B-L/B-R) |
+| `agree` | Algorithm's L/R/B prediction matches the MDT label exactly |
 | `disagree` | Different sides predicted (e.g. algo=R, MDT=L) |
-| `partial` | Bilateral case where dominance differs (e.g. algo=L, MDT=B-R) |
+| `partial` | MDT label is bilateral (`B`) and the algorithm names one side |
+| `mdt-unclear` | MDT label is unclear (`U`); not scored |
 | `indeterminate` | Algorithm returned `Unclear` (no surviving clusters) |
 | `no-mdt-label` | Patient has no MDT label in `ez_ground_truth.py` |
 
@@ -184,10 +198,19 @@ known to disagree with EEG/MRI in roughly 1 in 4 patients in the
 literature. The Bartolomei framework deliberately requires multi-modal
 concordance rather than single-modality dominance.
 
-## Cohort-level expectation
+## Cohort-level result
+
+Current (17 patients, 13 unilateral; symmetric space, after the 2026-10-20
+rerun): the primary rule agrees with the reference side in 7/13 at the
+clinical tier (P013, P016, P017, P023, P024, P026, P029; balanced accuracy
+0.55; always left 8/13, 0.50). External cohort: 49/93 (balanced accuracy
+0.53; majority side 50/93).
+
+### First cohort run (2026-05-06, historical)
 
 For the 5 patients with zAI data on disk under the direction-aware
-rule (2026-05-06 cohort run; P013, P014, P015, P020, P026):
+rule (2026-05-06 cohort run in plain MNI space; P013, P014, P015, P020,
+P026; P014 was later excluded and P020 is now labelled bilateral):
 
 - **3/5 algorithm-MDT concordance** at default thresholds:
   - P014: predicted R, MDT=R (AGREE; hypo-dominant 292/440 clusters)
@@ -217,14 +240,16 @@ Stricter thresholds (e.g. `--peak-threshold 5.0`) push borderline cases
 - Sister surgeon-facing visualization: [08-interactive-viewer.md](08-interactive-viewer.md)
   (option 18 wraps this script)
 - Audit doc: `docs/superpowers/audits/2026-05-05-clinical-interpretation-tool.md`
-- 37-ROI scope policy: `CLAUDE.md` ("34 Cortical + 6 Subcortical Paired
-  Regions") and `docs/superpowers/audits/2026-05-05-viewer-clinical-fixes.md`
+- 37-ROI scope policy: `CLAUDE.md` ("Clinical scope — 37 ROI pairs") and `docs/superpowers/audits/2026-05-05-viewer-clinical-fixes.md`
 
 ## References (literature, full citations in `references.bib`)
 
 - Bartolomei et al. 2008 — multi-modal concordance framework for SEEG
   presurgical evaluation
-- Boscolo Galazzo et al. 2016 — focal hyper-/hypoperfusion thresholds
-  for surgical-grade ASL in TLE
-- Gennari et al. 2025 — ASL-PASL asymmetry index thresholds for
-  presurgical use in drug-resistant focal epilepsy
+- Aslam et al. 2022, J Neurosurg 138:828 (doi:10.3171/2022.6.JNS22717) —
+  symmetrized FDG-PET asymmetry index; z > 4 cluster rule (PASCOM Z4C)
+- Boscolo Galazzo et al. 2016, NeuroImage Clin 11:648
+  (doi:10.1016/j.nicl.2016.04.005) — FDG-PET and ASL in MR-negative
+  refractory focal epilepsy
+- Gennari et al. 2024, Sci Rep 14:7601 (doi:10.1038/s41598-024-58352-9) —
+  pediatric FCD: hypo- and hyperperfused lesions

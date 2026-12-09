@@ -3,13 +3,13 @@
 > **2026-10-20:** labels are unchanged (L 8, R 5, B 2, U 2 among 17 patients; P024 post-resection). The audit showed that the direction class of the voxel-wise pipeline tracks the global CBF offset from the control band, so the hyperperfusion phenotype should not be read as a clinical finding; see `docs/audit/METHODS_AUDIT_2026-10-20.md`.
 
 
-This document explains how the epileptogenic zone (EZ) lateralization label was assigned for each of the 15 patients used to evaluate the asymmetry pipelines, and how that label is encoded in the codebase.
+This document explains how the epileptogenic zone (EZ) lateralization label was assigned for each of the 17 patients used to evaluate the asymmetry pipelines, and how that label is encoded in the codebase.
 
 ---
 
 ## MDT review process
 
-Each patient's lateralization label was determined by a **multidisciplinary team (MDT)** review that integrates evidence from independent modalities. No single modality was used in isolation.
+Each patient's lateralization label was determined by a **multidisciplinary team (MDT)** review that integrates evidence from independent modalities. No single modality was used in isolation. The labels in the code are taken from the "Clinical Diagnosis" column of Table 11 of the Rai 2026 MSc thesis (the MDT-consensus diagnosis).
 
 The MDT considered:
 
@@ -23,13 +23,12 @@ Based on the integrated evidence, the MDT assigned each patient one of the follo
 |---|---|
 | `L` | Unilateral left EZ |
 | `R` | Unilateral right EZ |
-| `B-L` | Bilateral pathology with **dominant left** side |
-| `B-R` | Bilateral pathology with **dominant right** side |
-| `B` | Bilateral pathology, no clear dominant side |
+| `B` | Bilateral (no dominant side is encoded) |
+| `U` | Unclear laterality |
 
 A confidence rating (`High`, `Moderate`, `Low`) was assigned per patient based on inter-modality concordance.
 
-For the 15-patient cohort the final distribution is: 7 unilateral L, 5 unilateral R, 1 B-L, 1 B-R, 1 B. The discrimination analysis (`05_roi_discrimination.py`) reports two configurations: **unilateral-only** (n = 12) and **including bilateral-dominant** (n = 14, treating B-L as L and B-R as R).
+For the 17-patient cohort (P013–P030; P014 is excluded because it matches no thesis patient) the distribution is 8 left, 5 right, 2 bilateral (P019, P020) and 2 unclear (P018, P021). The discrimination analysis (`05_roi_discrimination.py`) scores the 13 unilateral patients for side; the bilateral and unclear patients are scored on asymmetry magnitude only and are never assigned a dominant side. P024 was imaged after a partial right temporal resection, so results are reported with and without it.
 
 ---
 
@@ -43,7 +42,8 @@ The labels live in `ez_ground_truth.py` at the repository root. The module's nam
 
 | Key | Required | Type | Notes |
 |---|---|---|---|
-| `ez` | yes | str | One of `L`, `R`, `B-L`, `B-R`, `B`. |
+| `ez` | yes | str | One of `L`, `R`, `B`, `U`. |
+| `thesis_id`, `thesis_dx` | yes | int, str | Patient number and clinical diagnosis in thesis Table 11. |
 | `confidence` | yes | str | `High`, `Moderate`, or `Low`. |
 | `evidence` | yes | str | One-line MDT evidence summary used for the manuscript Table 1. |
 | `note` | no | str | Free-form notes (e.g., P025 carries `"PARIETAL - not temporal lobe epilepsy"`). |
@@ -52,11 +52,12 @@ The labels live in `ez_ground_truth.py` at the repository root. The module's nam
 
 | Function | Returns |
 |---|---|
-| `get_ez_label(patient_id, include_bilateral_as=None)` | The lateralization label. With `include_bilateral_as="dominant"`, B-L collapses to L and B-R to R. |
+| `get_ez_label(patient_id, include_bilateral_as=None)` | The lateralization label (`None` for a discarded or unknown ID). `include_bilateral_as` accepts `None`, `"exclude"`, `"left"` or `"right"`; `"dominant"` raises `ValueError`, because no dominant side exists for the bilateral and unclear cases. |
 | `get_unilateral_patients()` | List of patient IDs with `ez in {"L", "R"}`. |
-| `get_bilateral_patients()` | List of patient IDs whose label starts with `B`. |
-| `get_left_ez_patients(include_bilateral_dominant=False)` | Left-EZ patient list. |
-| `get_right_ez_patients(include_bilateral_dominant=False)` | Right-EZ patient list. |
+| `get_bilateral_patients()` | List of patient IDs with label `B`. |
+| `get_unclear_patients()` | List of patient IDs with label `U`. |
+| `get_left_ez_patients()` | Left-EZ patient list. |
+| `get_right_ez_patients()` | Right-EZ patient list. |
 
 ### Imported by
 

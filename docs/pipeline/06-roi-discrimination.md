@@ -4,7 +4,7 @@
 
 ## Purpose
 
-For every patient, summarize ROI (Desikan–Killiany region) perfusion asymmetry into a small set of per-patient laterality scores, and evaluate how well each score classifies the EZ side against the MDT-reviewed ground truth (`ez_ground_truth.py`). The script reports ROC AUC and LOOCV (leave-one-out cross-validation) accuracy under four aggregation strategies and across 15 candidate asymmetry indices.
+For every patient, summarize ROI (Desikan–Killiany region) perfusion asymmetry into a small set of per-patient laterality scores, and evaluate how well each score classifies the EZ side against the MDT-reviewed ground truth (`ez_ground_truth.py`). The script reports ROC AUC for nine aggregation scores on the 13 unilateral patients (of 17); the 15 candidate indices are ranked by `scripts/per_index_discrimination.py` and leave-one-out accuracy is computed by `scripts/regional_loocv.py`. Current result: best AUC 0.60 (95% CI 0.28–0.90); leave-one-out 8/13, equal to always predicting left (8 left, 5 right).
 
 ## Scripts
 
@@ -15,8 +15,8 @@ For every patient, summarize ROI (Desikan–Killiany region) perfusion asymmetry
 
 ## Inputs
 
-- `verified_perfusion_all_patients.csv` (or upstream ROI perfusion table) — left-/right-hemisphere mean ASL perfusion per Desikan–Killiany region per patient
-- `ez_ground_truth.py` — patient → EZ-side label dictionary (`'L'`, `'R'`, `'B'`, `'B-L'`, `'B-R'`, `'Unknown'`, `'Parietal'`)
+- `results_analysis/<PID>/<PID>_comprehensive_asymmetry_analysis.csv` (written by `scripts/build_comprehensive_asymmetry.py`) — regional asymmetry table per patient, 37 region pairs
+- `ez_ground_truth.py` — patient → EZ-side label dictionary (`'L'`, `'R'`, `'B'` bilateral, `'U'` unclear; thesis Table 11)
 
 ## Outputs
 
@@ -24,8 +24,8 @@ In `ez_analysis_mdt/`:
 
 - `analysis_report.txt` — top-line summary (best methods, AUC, accuracy)
 - `method_comparison.png` — AUC bar chart across the 15 indices
-- `method_performance_dominant.csv` — performance using bilateral patients with their dominant side
-- `method_performance_exclude.csv` — performance excluding ambiguous bilateral cases
+- `method_performance_exclude.csv` — performance on the 13 unilateral patients (bilateral and unclear cases excluded)
+- `bilateral_magnitude_performance.csv` — bilateral and unclear cases scored on asymmetry magnitude (no side is assigned to them)
 
 ## Usage
 
@@ -33,7 +33,7 @@ In `ez_analysis_mdt/`:
 python 05_roi_discrimination.py
 ```
 
-No required arguments. Edit constants near the top of the script to change patient inclusion (unilateral-only vs. dominant-side bilateral) or aggregation strategy.
+No required arguments; run `python scripts/build_comprehensive_asymmetry.py` first. Bilateral and unclear patients are never assigned a dominant side (`get_ez_label` raises on `"dominant"`).
 
 Typical runtime: <1 minute.
 
@@ -59,17 +59,22 @@ The `evaluate_methods` routine handles this by trying both `+score` and `−scor
 
 ## Aggregation strategies
 
-The four aggregation strategies that turn 40 ROI laterality measurements into a single per-patient score:
+Nine aggregation scores turn the laterality indices A of the 37 region pairs into one score per patient:
 
-1. `signed_weighted_li` — weighted average of signed LIs across regions
-2. `anatomically_weighted` — region-specific weights based on temporal-lobe anatomy
-3. `temporal_signed_li` / `temporal_focused_score` — restrict to temporal-lobe ROIs
-4. `dominant_side_score` — pick the most extreme region per patient
+1. `signed_weighted_li` — ΣA|A| / Σ|A| over all pairs
+2. `temporal_signed_li` — the same over the temporal pairs
+3. `mesial_temporal_li` — restricted to the mesial temporal pairs
+4. `mean_li` — mean of A over all pairs
+5. `weighted_aai` — direction-blind score on |LI|
+6. `anatomically_weighted` — ΣwA / Σw with w = 3 mesial, 2 other temporal, 0.5 elsewhere
+7. `temporal_focused_score` — 0.6 × mesial mean + 0.4 × temporal mean
+8. `dominant_side` — sign counting across the pairs
+9. `cohen_d` — standardized left-versus-right mean difference
 
 ## Dependencies
 
 - Python: `numpy`, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `seaborn`
-- Data: ROI-level perfusion table for all 15 patients
+- Data: regional asymmetry tables of the 17 patients (the 13 unilateral ones are scored for side)
 - Other scripts: `ez_ground_truth.py` (imported, must remain at repo root with this exact name)
 
 ## Cross-references

@@ -86,6 +86,17 @@ The next phase is **post-pruning cleanup** — see `.claude/NEXT.md` for the fol
 | `scripts/v2/multimetric_comparison.py` | all metrics + Pareto front per method | `multimetric_comparison.csv` |
 | `scripts/v2/advanced_lateralization.py` | exploratory covariate model, antisymmetric classifier, lobe localization | `advanced_*.csv` |
 | `scripts/audit/voxel_noise_budget.py`, `regional_normative_prototype.py` | noise budget by scale; regional LI SD | printed tables, `audit_control_roi_li.csv` |
-| `scripts/make_manuscript_figures.py` | Figs 1–5 and S1–S3 | `manuscript/figures/` (private) |
+| `scripts/make_manuscript_figures.py` | main Figs 1–5 and the supplementary figures | `manuscript/figures/` (private) |
 
-Findings and decisions: `docs/audit/METHODS_AUDIT_2026-10-20.md`.
+## Added 2026-11-03 to 2026-12-09
+
+| Script | Purpose | Outputs |
+| --- | --- | --- |
+| `scripts/v2/analyze_v2.py` (`z_first_index`) | control-referenced regional index, z first: the principal regional statistic (`Z_all37`), reported beside the LI-first `R_*` | `ez_analysis_mdt/v2/<dataset>/` |
+| `scripts/v2/multimetric_comparison.py --cross` | every method on both cohorts against the majority baseline | `ez_analysis_mdt/v2/cross_cohort/` |
+| `scripts/audit/ai_definitions.py` (`--cascade`, `--age`) | index forms and order of operations; the top three in-house indices through every later stage; pooled vs age-band vs age-adjusted control reference (external cohort) | `ez_analysis_mdt/audit/ai_definitions/` |
+| `scripts/audit/volume_ai_chalfont.py` | hippocampal volume asymmetry (FSL FIRST) and the sequential volume-then-index rule | `ez_analysis_mdt/audit/first_chalfont/` |
+| `scripts/audit/perfusion_z_lateralization.py` | analysis 3 on its own; lesion reference, region-level localization, region atlas | `ez_analysis_mdt/perfz/<dataset>/` |
+| `interactive_viewer.py --misses`, `--tour` | misdetected-case analysis; capture of every menu option | `ez_analysis_mdt/misdetected/`, `visual_analysis/` |
+
+Findings and decisions: `docs/audit/METHODS_AUDIT_2026-10-20.md` (sections 19–21 for the z-first index, the index cascade and the age-matched control reference).

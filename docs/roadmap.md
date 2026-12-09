@@ -18,6 +18,8 @@ Items are grouped by horizon. Within each section, items are unordered — prior
 - ✅ **Order of operations audited** (`scripts/audit/ai_definitions.py`): twelve index forms at the regional and the 8-mm voxel scale. The direct ratio of z-scores is not a valid index (45–46/93); per voxel the z-first form equals the asymmetry-first one (59 vs 57 of 93, p = 0.69).
 - ✅ **Region-level reference and localization** (`scripts/audit/perfusion_z_lateralization.py --lesions / --regions / --atlas`): 44 drawn lesion masks, calibrated region ranking (top 3 in 33/64, 39/64 with the atrophy prior), regional topography of the abnormality.
 - ✅ **Methods by cohort** (`scripts/v2/multimetric_comparison.py --cross`), misdetected-case analysis and viewer tour (`interactive_viewer.py --misses`, `--tour`).
+- ✅ **Index choice tested end to end** (`scripts/audit/ai_definitions.py --cascade`): the three indices ranked best in-house, carried beside LI through every later stage, end where LI ends (LI-first regional 58–62 vs 60–61 of 93; z-first 61–63 vs 65; with volume first 63–66 vs 67; per voxel on 8-mm maps 56–57 vs 57; majority side 50/93; smallest paired exact McNemar p = 0.29). The CV ratio reverses its orientation externally (32–40/93 as selected in-house).
+- ✅ **Age-matched control reference for the external cohort** (`scripts/audit/ai_definitions.py --age`; `run_chalfont_pipeline.sh tc specific` for the full-resolution rule): 20-year bands as in-house, or an age-adjusted reference. No gain and no significant change: z-first index 62 (balanced accuracy 0.66) / 60 (0.63) vs 65 (0.70) pooled, LI-first 59–62 vs 60–61, sequential rule 65 / 64 vs 67 (majority side 50/93; smallest p = 0.18; 93 patients cannot show equivalence). The pooled reference stays primary and the z-first index is best quoted as 60–65 of 93. The full-resolution cluster rule under the age bands agrees in 56 of 93 (0.61) against 49 (0.53) pooled (13 gained, 6 lost, p = 0.17; controls called 37 vs 44 of 66): not significant and not above the majority side, but the largest movement of any statistic (`external_chalfont/results_zscore_bands/`). Open: a normative model of control mean and variance against age needs more controls than 66.
 
 ## Delivered 2026-10-20
 
@@ -34,10 +36,10 @@ The external-cohort numbers in this block were obtained with the first ASL-to-T1
 ## Next (from the audit)
 
 - Outcome-defined reference sides (resection + ≥ 1-year follow-up) and recorded time since last seizure and medication.
-- Acquisition signal: more averages, background suppression, multi-delay transit-time maps; partial-volume correction.
+- Acquisition signal: more averages, background suppression, multi-delay transit-time maps; partial-volume correction (tried on the external cohort on 2026-11-04 with the available tissue maps: no gain).
 - Same-scanner controls for every site; global normalization before any absolute-CBF comparison.
-- Per-region calibrated report (toward localization) validated against resection volumes.
-- Combination with structural asymmetry (hippocampal volume) and, where available, FDG-PET.
+- Per-region calibrated report (toward localization): a calibrated region ranking is in every patient report since 2026-12-02; validation against resection volumes is open.
+- Combination with structural asymmetry (hippocampal volume): delivered for the external cohort as the sequential rule above (native-space volumes are not available in-house); FDG-PET is open.
 
 ## Previously delivered (2026-05-06)
 
@@ -48,15 +50,15 @@ The external-cohort numbers in this block were obtained with the first ASL-to-T1
 
 ## Short-term (next 1–3 months)
 
-These items are scoped, well-understood, and gated mostly on data and routine engineering effort.
+These items are scoped, well-understood, and gated mostly on data and routine engineering effort. The list was written in 2026-05; items struck through were completed or superseded by 2026-12-09.
 
-- **Acquire and process the remaining eight control demographic groups.** The current Pipeline B Results section is restricted to the five patients matched to `F_20_39` (n = 30 controls). To analyze all 15 patients under Pipeline B requires `F_40_59`, `F_60_79`, the three male bands, and the three sex-pooled bands. The pipeline scales to additional groups without code changes — see [docs/data/layout.md](data/layout.md).
-- **Pipeline A vs Pipeline B concordance analysis.** Once all 15 patients have a Pipeline B prediction, compute patient-level concordance with the Pipeline A prediction (ROI weighted AAI). Under the new direction-aware rule the preliminary n = 5 result is 3/5 MDT concordance; the n = 15 analysis will be reported as a primary result.
-- **Generate Pipeline B figures.** Produce per-patient zAI cluster overlay panels (axial / coronal / sagittal montage with M11 Quality+TFCE significant clusters annotated and labeled by region). The figures referenced as `fig:p015_clinical_zai` need to be rendered with the direction-aware cluster annotations (hyper/hypo color-coding).
+- ~~**Acquire and process the remaining eight control demographic groups.**~~ Superseded: the controls are three sex-pooled bands of 60 (`FM_20_39`, `FM_40_59`, `FM_60_79`; 180 controls) and all 17 patients have been analyzed under Pipeline B since 2026-06-23. The per-sex groups do not exist — see [docs/data/layout.md](data/layout.md).
+- ~~**Pipeline A vs Pipeline B concordance analysis.**~~ Done (`scripts/clinical_stratified_analysis.py`, 13 unilateral patients): voxel-wise primary rule 7/13 (balanced accuracy 0.55), regional leave-one-out 8/13, always left 8/13 (0.50).
+- ~~**Generate Pipeline B figures.**~~ Done: case montages in `scripts/make_manuscript_figures.py` (`fig3_cases`, `case_montage`) and per-patient views with `interactive_viewer.py --png`.
 - ~~**Public-dataset external validation.**~~ Superseded: ds004199 and ds005602 are structural-only; external validation was done on the Chalfont cohort by collaboration (2026-10-20).
-- **Prospective seizure-to-scan-interval collection.** For new patients, record time since last seizure. Required to distinguish FCD-II hyperperfusion from post-ictal hyperperfusion in cases like P015.
+- **Prospective seizure-to-scan-interval collection.** For new patients, record time since last seizure. Required to interpret the direction of a perfusion change; still not recorded. (The hyperperfusion-dominant map of P015 was later shown to track the patient's global CBF offset from the control band, not focal pathology.)
 - **Resolve manuscript Table 2 follow-up F-17.** Either implement per-region effect-size aggregation in `05_roi_discrimination.py` so that the three orphan rows (Weighted Cohen's d, Mean Hedges' g, Glass's Δ) are reproducible, or delete those rows and update the surrounding narrative.
-- **End-to-end manuscript compile verification.** Run `pdflatex` (twice + bibtex + twice) on `manuscript/Manuscript_Complete.tex` and confirm no undefined references, no overfull boxes on the longtables, and that every `\cite` resolves against `references.bib`.
+- ~~**End-to-end manuscript compile verification.**~~ Done: the manuscript (private, not in this repository) builds with `tectonic` without undefined references.
 
 ---
 
@@ -64,7 +66,7 @@ These items are scoped, well-understood, and gated mostly on data and routine en
 
 These items extend the methodology, broaden validation, and begin clinical integration. Each requires either external collaboration, additional data acquisition, or non-trivial new development.
 
-- **Multi-site validation.** Apply the dual-pipeline framework to an external cohort scanned at a different institution with a different (but harmonized) pCASL protocol. The current single-site, single-scanner design cannot establish generalization. Harmonization will require explicit protocol comparison, scanner-specific bias estimation, and potentially per-site normative control databases.
+- **Multi-site validation.** Partly delivered: a first external cohort from another institution and vendor (Chalfont; 3 T GE eASL, 66 same-scanner controls, 93 unilateral patients) has been analyzed since 2026-10-20 (`README.md`). Further sites are open. Harmonization will require explicit protocol comparison, scanner-specific bias estimation, and potentially per-site normative control databases.
 - **Head-to-head comparison against FDG-PET.** Several FDG-PET asymmetry biomarkers exist for EZ lateralization (cf. *Neurological Sciences* 2026, DOI 10.1007/s10072-026-08891-y; Boscolo Galazzo 2016 for an explicit ASL/PET methodological template). A subset of patients with both PCASL and FDG-PET would allow a direct sensitivity/specificity comparison and a pooled multimodal index.
 - **Surgical outcome prediction.** Following Gennari et al. 2025 (pediatric ASL → seizure freedom), test whether the spatial overlap between Pipeline B's significant zAI cluster and the actual surgical resection cavity (post-operative MRI) predicts Engel-class outcome. This requires post-surgical imaging in operated patients and a longer follow-up window than the current cohort.
 - **Surgical workflow integration.** Make the framework usable by surgical-planning teams without command-line proficiency:
@@ -94,7 +96,7 @@ If you are working on an extension that fits one of the items above, open an iss
 
 ## From ZSCORE_ANALYSIS_PLAN.md (consolidated 2026-05-05)
 
-The original z-score-pipeline plan listed implementation tasks that are either now part of the canonical Pipeline B or remain open as roadmap items. Items still open are absorbed into the short-term and mid-term sections above. The remainder are noted here for traceability.
+The original z-score-pipeline plan listed implementation tasks that are either now part of the canonical Pipeline B or remain open as roadmap items. This block is dated 2026-05-05: the control design is now three sex-pooled bands of 60, and the viewer menu has 30 options in Methods order (`docs/pipeline/08-interactive-viewer.md`), so the group counts and option numbers below are historical. Items still open are absorbed into the short-term and mid-term sections above. The remainder are noted here for traceability.
 
 ### Originally planned, now delivered
 

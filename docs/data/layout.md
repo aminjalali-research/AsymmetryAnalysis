@@ -14,7 +14,7 @@ All paths are relative to the repository root unless noted otherwise.
 
 ## `Dataset/` — patient cohort
 
-15 patients with drug-resistant focal epilepsy (`P013` through `P027`), each in their own subdirectory.
+17 patients with drug-resistant focal epilepsy (`P013` through `P030`; `P014` is on disk but excluded from the cohort), each in their own subdirectory.
 
 ### Per-patient files
 
@@ -35,7 +35,7 @@ All paths are relative to the repository root unless noted otherwise.
 
 ## `DatasetControls/` — healthy control cohort
 
-Reference cohort organized by demographic subgroup directories (e.g., `20_29F/`, `30_39F/`). Each subgroup directory contains one subdirectory per subject.
+Reference cohort of 180 healthy adults (HCP Aging/Development) in three sex-pooled 20-year band directories (`FM_20_39/`, `FM_40_59/`, `FM_60_79/`). Each band directory contains one subdirectory per subject.
 
 ### Per-subject files
 
@@ -46,19 +46,13 @@ Reference cohort organized by demographic subgroup directories (e.g., `20_29F/`,
 
 ### Available demographic groups
 
-| Group | Subdirectories | Status |
+| Group | Controls | Status |
 |---|---|---|
-| `F_20_39` | `20_29F/`, `30_39F/` | **Available — n = 30** |
-| `F_40_59` | `40_49F/`, `50_59F/` | Pending data acquisition |
-| `F_60_79` | `60_69F/`, `70_79F/` | Pending data acquisition |
-| `M_20_39` | `20_29M/`, `30_39M/` | Pending data acquisition |
-| `M_40_59` | `40_49M/`, `50_59M/` | Pending data acquisition |
-| `M_60_79` | `60_69M/`, `70_79M/` | Pending data acquisition |
-| `FM_20_39` | union of all 20–39 | Pending |
-| `FM_40_59` | union of all 40–59 | Pending |
-| `FM_60_79` | union of all 60–79 | Pending |
+| `FM_20_39` | 60 (30 HCP-Development aged ≤ 21, 30 HCP-Aging aged ≥ 36; none aged 22–35) | available |
+| `FM_40_59` | 60 | available |
+| `FM_60_79` | 60 | available |
 
-The Pipeline B results in the present manuscript draft therefore cover only the five patients (P013, P014, P015, P020, P026) whose age × sex matches the available `F_20_39` group. Once additional control groups are processed, the remaining 10 patients can be analyzed without code changes.
+Every patient is compared with the band of their age, and all 17 patients are analyzed. The per-sex groups (`F_*`, `M_*`) of the earlier design do not exist. The external cohort has its own 66 same-scanner controls: pooled as `CH_ALL` (pre-specified primary reference) or split into `CH_20_39` (29 controls) and `CH_40_59` (27) for the age-band sensitivity analysis (`docs/audit/METHODS_AUDIT_2026-10-20.md`, section 21).
 
 ### Used by
 
@@ -85,12 +79,12 @@ This is the same 15 patients (`P013`–`P027`) as `Dataset/`, but with files at 
 
 ### Used by
 
-- `analyze_zai_distributions.py` — uses `perfusion_calib.nii.gz` to construct the bilateral quality mask at the perfusion-native scale.
-- `interactive_viewer.py` — uses `T1w_restore.nii.gz` as the FSLeyes anatomical underlay (the non-ACPC orientation matches the orientation expected by some downstream visualization tools).
+- `interactive_viewer.py` — optional legacy layers only; every use is guarded by an existence check and the symmetric-space views do not need the folder.
+- `analyze_zai_distributions.py` no longer reads this folder (it reads `results_zscore/asymmetry/`).
 
 ### Decision
 
-Keep. Both canonical scripts above will silently fail without it. See `.claude/ISSUES.md` I-2 for the full investigation.
+Kept as a legacy copy; no canonical script depends on it (status 2026-12-09). See `.claude/ISSUES.md` I-2 for the original investigation.
 
 ---
 
@@ -134,9 +128,9 @@ All NIfTI files used by the canonical pipeline share one of two geometries:
 | Use | Geometry | Voxel size | Source files |
 |---|---|---|---|
 | Canonical pipeline (Pipelines A and B) | MNI152, 227 × 272 × 227 | 0.8 mm isotropic | `Dataset/`, `DatasetControls/` |
-| Native pCASL (auxiliary visualization, QC) | 72 × 87 × 72 | pCASL native (≈ 3 × 3 × 5 mm) | `Dataset MNI/perfusion_calib.nii.gz`, `aparc+aseg_mni_resampled.nii.gz` |
+| Native pCASL (auxiliary visualization, QC) | 72 × 87 × 72 | pCASL native (2.5 mm isotropic) | `Dataset MNI/perfusion_calib.nii.gz`, `aparc+aseg_mni_resampled.nii.gz` |
 
-Within each row, all files share identical affines, so **no registration is required at runtime**. The canonical pipeline never mixes the two geometries: pipeline scripts read only the 0.8 mm files; `interactive_viewer.py` and `analyze_zai_distributions.py` read only the perfusion-native files.
+Within each row, all files share identical affines. Pipeline B does not use the MNI files directly: every subject is first registered to the left-right symmetric template (`symreg/`, FSL flirt + fnirt; same 0.8 mm grid), and the `--sym` scripts read `symreg/sym_perf/<ID>_{perf,aparc}_sym.nii.gz`. The pipeline scripts and the viewer's symmetric-space views read only 0.8 mm files.
 
 If you add a new dataset, ensure its perfusion file passes `nibabel.load(...).affine` equality with the existing controls before placing it in `DatasetControls/`.
 
