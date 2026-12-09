@@ -472,3 +472,134 @@ Re-run of the whole Chalfont chain on the new matrices (2026-11-18 evening, `run
 Registration audit itself: `docs/pipeline/08-interactive-viewer.md` ("Why step 1 is brain to brain"), `external_chalfont/qc/asl2t1_v1_vs_v2.csv`, `visual_analysis/registration_audit/`. The interpretation is the one this audit already gave: the voxel-cluster rule sits at chance and is unstable to a median 1.3 deg / 1.2 mm change of the rigid fit, while region-mean statistics and the structural prior are not.
 
 **Step-1 polish tried and rejected (2026-11-19):** an optimum check (+-1 deg / +-1 mm nudges, `external_chalfont/qc/asl2t1_optimum.csv`) suggested a +1 mm slice-direction residual in 54/169, and a bounded coordinate descent on the CBF-cortex correlation (`chalfont_io.py step1polish`, now audit-only) moved 80 matrices (median 0.6 deg / 1.1 mm) and was run through the whole chain once. A viewer check of N052/D010 then showed more CBF in the ventricles; on checks the polish does not optimise (CBF in a 1-3 mm shell outside the T1 brain, CBF in the lateral ventricles, both / cortex) it made 42/80 and 61/80 subjects worse (3 and 8 better), while only the gray/white contrast, which tracks its own objective, improved (77/80): it overfits its metric. BBR vs the original matrices passes the same checks (shell better 119/169, worse 7; ventricles 49/49). The polished matrices are in `external_chalfont/qc/asl2t1_polish_rejected/` (with README); checks in `qc/asl2t1_polish_independent_check.csv` and `qc/asl2t1_bbr_independent_check.csv`. The BBR matrices were restored and the chain re-run (2026-11-19 evening). Lesson: never accept a registration refinement on the metric it optimises; score it on an independent one (CBF outside the brain, ventricles).
+
+## 16. Region-level reference, direction at the lesion and a label check (2026-12-02)
+
+Question: the maps name regions; which files can verify a named region, and how is the side decided when an abnormality can be hypo- or hyperperfused?
+
+**Reference available.** In-house: text only (thesis Tables 11 and 14, private `Dataset/reference_sources.csv`); a structure is named for 11 of 13
+unilateral patients; no lesion mask, electrode coordinates or post-operative image. Chalfont: `ez_lobe` in `external_chalfont/metadata/subjects.csv`
+(one lobe in 72 of 93) and hand-drawn lesion masks on the native T1 for 46 of the 93 analysed patients
+(`multimodal/chalfont/data14/gavin/data.lesion.masks/`), warped to the symmetric template with each subject's fnirt warp
+(`external_chalfont/lesions_sym/`). Nothing beyond lobe text for the 47 MRI-negative patients.
+
+**Method** (`scripts/audit/perfusion_z_lateralization.py --dataset chalfont --lesions`): for each mask M, its mirror M' and an 8-mm shell, the same
+quantities in the patient and in the 66 leave-one-out controls: CBF asymmetry of M vs M' as a z against the same mask in controls (offset-free
+direction), the pipeline's own direction rule on the median perfusion z of M and M', the share of M with |zAI| >= 1.96, clusters touching M, the rank
+of the largest cluster pair touching M + shell, and whether the named regions (report's largest cluster; three regions with the largest flagged
+share) are regions of the lesion. In-house (`--dataset inhouse --lesions`): words of the record -> region pairs, regional z_LI against the band's controls.
+
+**Results** (44 masks on the label side).
+
+| Question | Patients | Same place in controls |
+|---|---|---|
+| Lesion CBF lower than its mirror | 37/44 (sign p = 5e-6) | centred by construction |
+| beyond the control range: hypo / hyper | 10 / 1 (the hyper lesion is a dysplasia; tumours 0/9) | 5 % |
+| Pipeline direction rule fires at the lesion (|median z| >= 2) | 0/44 (43 subtle, 1 mixed) | |
+| Flagged share of the lesion above the control 95th percentile | 19/44 | 5 % |
+| Largest cluster pair at the lesion / one of the three largest | 19/44, 25/44 | 18 %, 34 % |
+| Any cluster inside the lesion | 42/44 | 79 % |
+| Report's largest cluster names a lesion region | 7/44 | always hippocampus 26/44 |
+| Three most-flagged regions include a lesion region (#4 / #3) | 12/44, 18/44 | chance 8 % |
+
+Across the 93 patients the 31 hyper-dominant maps had a whole-brain offset of +0.77 SD and the rule was right in 10, against -0.67 SD and 39 of 62 for
+the hypo-dominant maps; the existing rule table already had assume-hypo at 54/93 and hyper-class clusters alone at 15/31. In-house the two tumours
+(P025, P026) were hypoperfused in the named region, which was the most asymmetric of the 37 pairs in both.
+
+**Reading.** The direction rule does not assume hypoperfusion, but its hyper branch mostly measures the global offset; at the lesion, interictal flow
+was low or within the control range, tumours included (all low-grade). The maps carry signal at the lesion above the control rate, yet the region the
+report prints is not the lesion. Caveats: post hoc, lesional patients only, and atrophy or signal void inside a mask lowers CBF irrespective of perfusion.
+
+**Label check.** Mask side = label side in 44/46. D035: left hippocampal sclerosis with right occipital damage (the mask is the occipital lesion).
+D062: labelled right from the side column, while the mask, the recruitment log and the hippocampal volumes are left and all ten methods call left;
+the reference was fixed before the analysis, so it is kept as recorded and the effect is reported as a sensitivity analysis
+(`label_sensitivity()` -> `ez_analysis_mdt/perfz/chalfont/label_sensitivity.csv`, manuscript Table S12): the calls do not depend on the label, so
+re-scoring them with D062 as left gives one more correct call for every method (rule 49 -> 50/93, regional z 60 -> 61, calibrated 12/14 -> 13/14,
+Flow 64 -> 65, volume 62 -> 63, sequential 67 -> 68), balanced accuracy +0.008 to +0.013 and AUC -0.001 to +0.022. No conclusion changes.
+Statistics fitted to the labels (nested leave-one-out, logistic models, Youden cut-offs) were not re-estimated.
+
+## 17. Localization at the region level (2026-12-02)
+
+The lobe score (four lobes) was replaced, where a reference allows, by a score over the 37 region pairs
+(`scripts/audit/perfusion_z_lateralization.py --dataset <d> --regions`; outputs `ez_analysis_mdt/perfz/<d>/region_localization*.csv`).
+
+**Reference region.** Regions covering at least 10 % of a drawn lesion (44 external patients), or the structure named in the record: the
+'Localisation' column of the SEEG workbook and the recruitment log (20 external patients, 6 tentative) and the MRI finding or invasive result of the
+thesis tables (11 in-house). Lobe words (temporal, frontal, posterior temporal, posterior quadrant) name no region: 29 external and 2 in-house
+patients have no region-level reference. The patient whose side is under review (D062) is not scored.
+
+**Rankings.** The report's largest clusters; the share of each region with |zAI| >= 1.96 (#4); the share with z_CBF <= -2 on the reference side
+(#3); both shares also as a z against the controls; the regional normative z_LI, absolute and towards the reference side. A hit is a reference
+region among the first one or three. Null: every control ranked in the same way against the other 65 (external), or chance from the size of the
+reference set (median two regions: 5 % and 16 %).
+
+| Ranking | External, all (64): top 1 / top 3 (controls) | Outside the hippocampus (31) | In-house (11) |
+|---|---|---|---|
+| Report: largest clusters | 10 / 16 | 7 / 10 | 2 / 3 |
+| #4 flagged share | 9 / 17 (14 %) | 3 / 8 | 1 / 1 |
+| #4 share against controls | 12 / 21 (15 %) | 7 / 9 | no control maps |
+| #3 hypoperfused share, reference side | 12 / 24 (16 %) | 6 / 13 | 2 / 2 |
+| #3 share against controls | 10 / 24 (11 %) | 5 / 14 (17 %) | no control maps |
+| Regional z_LI, absolute | 11 / 13 (13 %) | 9 / 10 | 2 / 2 |
+| Regional z_LI, towards the reference side | 11 / 17 (12 %) | 8 / 9 | 2 / 2 |
+| Always the hippocampus | 33 / 33 | 0 / 0 | 7 / 7 |
+
+**Reading.** Most rankings exceed the control rate (p <= 0.005 for the share rankings and the signed regional statistic), but a reference region
+is among the first three in at most 24 of 64 patients, below always naming the hippocampus (33 of 64). The gain is outside the hippocampus, where
+the prior scores nothing and a reference region is found among the first three in up to 14 of 31; hippocampal references are found in at most 12
+of 33. In-house only the two tumour patients (P025, P026) are localized. `region_localization_per_patient.csv` lists the three regions each
+analysis names for every unilateral patient, with or without a reference.
+
+## 18. Why region-level localization missed the labels, and the calibrated ranking (2026-12-02)
+
+**Causes** (`region_localization_diagnosis.csv`, `region_localization_control_first.csv`):
+1. The thalamus, which no reference includes, outranked the reference region in 22 of 64 external and 7 of 11 in-house patients, yet comes
+   first in only 5 of 132 control rankings: a patient effect, consistent with ipsilateral thalamic hypometabolism as a remote effect of a
+   temporal focus (Choi et al. 2003, Eur J Nucl Med Mol Imaging 30:581, PMID 12557048), but not the focus.
+2. The hypoperfused share was ranked as a Gaussian z against controls; a bounded, skewed share gives small regions large z by chance (in
+   controls the transverse temporal gyrus came first in 14 % of rankings, against about 3 % for an even ranking).
+3. Signal ceiling: the reference region's hypoperfused share exceeded the control 95th percentile in 17 of 64 patients (in-house 3 of 11);
+   8 of 9 tumours were within the control range at the drawn lesion (section 16).
+
+**Fixes**, chosen on the 44 drawn lesions and tested on the 20 record references and the 11 in-house patients that did not inform them:
+empirical control percentile of the hypoperfused share per region and side; thalamus not a candidate focus; external only, a hippocampus or
+amygdala whose FIRST volume asymmetry exceeds the control 95th percentile on the reference side is ranked first. Scoring hyperperfusion as
+well (the larger of the two percentiles) was tested and rejected.
+
+| Ranking (top 3; top 1) | All 64 | Development 44 | Held-out 20 (controls) | In-house 11 |
+|---|---|---|---|---|
+| #3 share, Gaussian z (before) | 24; 10 | 17 | 7 (15 %) | n/a |
+| Calibrated perfusion | 33; 15 | 23 | 10 (21 %, p = 0.003) | 2 |
+| Calibrated, hypo or hyper | 25; 10 | 17 | 8 | 2 |
+| Calibrated + atrophy first | 39; 28 | 30 | 9 (23 %) | n/a |
+| Always the hippocampus | 33; 33 | 26 | 7 | 7 |
+
+By pathology (top 3, external): hippocampal sclerosis 7 -> 13 -> 21 of 24, MRI-negative 5 -> 8 of 15, gliosis 4 of 4, tumours 3 of 9 throughout,
+dysplasia 3 of 7, cavernoma 2 of 4; the one hyperperfused lesion is ranked first by every calibrated version. In-house nothing changes (controls
+from another scanner, no native volumes). The ceiling, not the ranking, now limits localization: most reference regions are not abnormally perfused.
+
+**Tumours (round 3, not adopted).** Two structural candidates were tested in the same development / held-out design: the regional mean,
+10th percentile and left-right asymmetry of the brain-median-normalized T1 signal, and a focal statistic (99th percentile of a voxel-wise |z|
+of the smoothed 2-mm T1 against the 66 controls), each alone and averaged with the calibrated perfusion ranking. Development 15-22 of 44,
+held-out 1-8 of 20, tumours 3-4 of 9: no gain, so neither was adopted. The low-grade tumours are not localized by these data at region level.
+
+**Platform.** The calibrated ranking is label-free for both sides in `ez_analysis_mdt/perfz/<dataset>/region_ranking_report.csv` (all 17
+in-house and 99 external patients) and printed in every surgeon report (`06_clinical_interpretation.py`, "WHERE" block; the existing
+concordance columns are unchanged) and in viewer option 22.
+
+**In-house (round 4, not adopted).** (a) Atrophy from the MNI-space FreeSurfer segmentations of the 17 patients and 180 controls
+(`ez_analysis_mdt/perfz/inhouse/aseg_volume_ai_mni.csv`): after nonlinear normalization the known atrophy is not visible (P017, smaller left
+hippocampus on MRI, has the larger left hippocampus here, +0.030), and the only extreme value is P024's resection cavity (z = 22), so the atrophy
+step would add only a meaningless hit. (b) A site-matched reference (each patient's regions ranked against the other 16 in-house patients from the
+same scanner): 2 of 11 in the first three, the same two tumours (P025, P026) as with the HCP controls. In-house region-level localization is
+limited by the controls' scanner and by the absence of native volumes, not by the ranking.
+
+**What remains unlocalized and why.** External low-grade tumours (3-4 of 9 under every ranking, perfusion within the control range at 8 of 9
+drawn lesions), MRI-negative references outside the hippocampus, and 9 of 11 in-house references. Improving them needs information these data
+do not contain: same-scanner controls in-house, native-space volumes, peri-ictal or post-ictal scans (when hyperperfusion or focal hypoperfusion
+is larger), arrival-time-corrected multi-delay CBF, and a voxel-level reference (drawn lesions, electrodes) for more patients.
+
+**Plain Flow map (round 5, not adopted).** The same region-level analysis on the external cohort's plain Flow map (`--regions --flow`, outputs in
+`ez_analysis_mdt/perfz/chalfont_flow/`), which lateralizes better than the TC map, localizes worse with every ranking: calibrated perfusion 26 vs
+33 of 64 (held-out 7 vs 10 of 20), with atrophy first 36 vs 39. The TC map stays the source for region-level localization.
+

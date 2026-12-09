@@ -98,15 +98,15 @@ whether it lateralizes the epileptogenic zone (EZ) and whether each abnormality 
   reader left, unchanged without the offset), global offset (P015). Offset test as the field normalizes (Boscolo
   Galazzo 2015 divides CBF by the GM mean; here the median GM #3 z is removed from both sides of every cluster and the
   rule re-run): in-house 8/13 vs 7 (P015, P025 reverse to correct, P028 tie -> R, P023 breaks), Chalfont 56/93 vs 58
-  (8 misses fixed, 10 hits broken) -- explains single misses, not a fix (Borghammer 2008 normalization bias).
+  (8 misses fixed, 10 hits broken; after BBR 54/93 vs 49: 11 fixed, 6 broken) -- explains single misses, not a fix (Borghammer 2008 normalization bias).
   Extreme-only test (normative models count only |z| > 2 deviations, Rutherford 2022 eLife): rule with the subtle
-  class dropped = 4/13 in-house (7 as run), 48/93 Chalfont (58): hits rest on sub-threshold clusters as much as misses.
+  class dropped = 4/13 in-house (7 as run), 48/93 Chalfont (58; after BBR 44/93 from 49): hits rest on sub-threshold clusters as much as misses.
   Reason flags are threshold-free tests (offset removed / extreme-only call changes; hyper vs hypo volume).
   Source coding verified: 149/149 codes backed by a verbatim quote found in the patient's row of thesis Tables 11-14
   (private `Dataset/reference_sources_quotes.csv`, `verify_inhouse_sources()`, test), 17/17 tiers match manuscript
   Table 1; user decision 2026-11-09: tentative findings ('?') count as weak support for that side. The thesis's readings were graded beside the presumed EZ (blinding not stated): visual 9/13, ROI
   9/13, voxel 7/13 vs blind 5-9/13; they miss P017 and P027 like our regional methods. P023's regional LI score equals
-  the fitted 05_ cut (called R only by strict inequality). Deck slides 50-57 (63 slides; 57 = bilateral / unclear patients); supplement S14
+  the fitted 05_ cut (called R only by strict inequality). Deck slides 52-59 (65 slides; 59 = bilateral / unclear patients); supplement S14
   (`sec:misdetected`, tab:misdetected_inhouse / _external, figS_misdetected_*), 39 pages.
   **Bilateral / unclear patients, kept apart (2026-11-18, user goal):** `MissAnalysis.bilateral_unclear()` ->
   `bilateral_unclear.csv` / `.png`, REPORT section 9 (never scored; manuscript untouched by design). In-house P018 /
@@ -128,8 +128,159 @@ whether it lateralizes the epileptogenic zone (EZ) and whether each abnormality 
   outside the head natively; synthetic perfect alignment gives vent/cortex ~0.2 vs 0.35 measured); step 4 composition
   verified (rigid-then-warp r = 0.995). Viewer option 6 now shows spline CBF masked to the T1 brain + 2 mm, with native
   voxels, PD and mask as hidden layers, cached per matrix mtime. Old matrices: `external_chalfont/qc/asl2t1_v1/`;
-  comparison `qc/asl2t1_v1_vs_v2.csv`; deck slides 11-13 (63 slides); Chalfont results slides 36-63 carry the final (BBR) numbers. Re-run of the whole Chalfont chain on the BBR matrices (2026-11-18 evening; repeated 2026-11-19 after the polish was rejected, results identical to the value): `run_chalfont_pipeline.sh both all` under run_capped (4 jobs, 52 GB; with 5 jobs the 03_ step of N015/N027 was OOM-killed), v2 features rebuilt (`prep_subject_features.py` skips existing npz, so stale features must be deleted and the base pass run before `--tissue`), #3, FIRST, PVC, multivariate, audits, misdetected report. **Final numbers (BBR):** pre-specified voxel rule 58/93 (0.62) -> **49/93 (0.53; baseline 0.54, p = 0.62)**, Strong/Moderate/Weak 18/21, 18/39, 13/28, LOO controls with a Strong/Moderate call 37/66 -> **44/66 (67 %)**; 19 of 93 calls flipped, mostly near-ties; median hemispheric cluster-volume asymmetry 0.68 -> 0.55 log units (part of the old asymmetry was registration). Flow-map rule 56/93, controls 42/66. Regional z temporal sign 61 -> 60/93 (cal. 12/14, AUC 0.68); Flow 65 -> 64/93 (cal. 14/16); nested LOO 54 TC / 64 Flow; voxel mass 59 -> 57/93; #3 hypo-voxels 59 -> 55/93; FIRST unchanged 62/93, sequential 68 -> 67/93; cluster null (t = 2) 14/18; best balanced point 0.41-0.52. Manuscript (Methods step (a) = whole-head normmi init + BBR, greve2009bbr, PubMed 19573611; 51 references, 4,911 words, 39 pages) and deck (slides 11-13, 36-63) carry these numbers; pre-edit tex/pptx copies exist only in the session scratchpad.
+  comparison `qc/asl2t1_v1_vs_v2.csv`; deck slides 13-15 (65 slides); Chalfont results slides 38-65 carry the final (BBR) numbers. Re-run of the whole Chalfont chain on the BBR matrices (2026-11-18 evening; repeated 2026-11-19 after the polish was rejected, results identical to the value): `run_chalfont_pipeline.sh both all` under run_capped (4 jobs, 52 GB; with 5 jobs the 03_ step of N015/N027 was OOM-killed), v2 features rebuilt (`prep_subject_features.py` skips existing npz, so stale features must be deleted and the base pass run before `--tissue`), #3, FIRST, PVC, multivariate, audits, misdetected report. **Final numbers (BBR):** pre-specified voxel rule 58/93 (0.62) -> **49/93 (0.53; baseline 0.54, p = 0.62)**, Strong/Moderate/Weak 18/21, 18/39, 13/28, LOO controls with a Strong/Moderate call 37/66 -> **44/66 (67 %)**; 19 of 93 calls flipped, mostly near-ties; median hemispheric cluster-volume asymmetry 0.68 -> 0.55 log units (part of the old asymmetry was registration). Flow-map rule 56/93, controls 42/66. Regional z temporal sign 61 -> 60/93 (cal. 12/14, AUC 0.68); Flow 65 -> 64/93 (cal. 14/16); nested LOO 54 TC / 64 Flow; voxel mass 59 -> 57/93; #3 hypo-voxels 59 -> 55/93; FIRST unchanged 62/93, sequential 68 -> 67/93; cluster null (t = 2) 14/18; best balanced point 0.41-0.55 (0.55 = Flow two-feature logistic, `first_chalfont/results_flow.csv`; 0.52 = FIRST volume alone). Manuscript (Methods step (a) = whole-head normmi init + BBR, greve2009bbr, PubMed 19573611; 51 references, 4,911 words, 39 pages) and deck (slides 13-15, 38-65) carry these numbers; pre-edit tex/pptx copies exist only in the session scratchpad.
   **Step-1 polish tried and rejected (2026-11-19):** an optimum check (+-1 deg / +-1 mm nudges, `external_chalfont/qc/asl2t1_optimum.csv`) suggested a +1 mm slice-direction residual in 54/169, and a bounded coordinate descent on the CBF-cortex correlation (`chalfont_io.py step1polish`, now audit-only) moved 80 matrices (median 0.6 deg / 1.1 mm) and was run through the whole chain once. A viewer check of N052/D010 then showed more CBF in the ventricles; on checks the polish does not optimise (CBF in a 1-3 mm shell outside the T1 brain, CBF in the lateral ventricles, both / cortex) it made 42/80 and 61/80 subjects worse (3 and 8 better), while only the gray/white contrast, which tracks its own objective, improved (77/80): it overfits its metric. BBR vs the original matrices passes the same checks (shell better 119/169, worse 7; ventricles 49/49). The polished matrices are in `external_chalfont/qc/asl2t1_polish_rejected/` (with README); checks in `qc/asl2t1_polish_independent_check.csv` and `qc/asl2t1_bbr_independent_check.csv`. The BBR matrices were restored and the chain re-run (2026-11-19 evening). Lesson: never accept a registration refinement on the metric it optimises; score it on an independent one (CBF outside the brain, ventricles).
+  **Deliverables audit (2026-11-26):** two independent read-only audits of the manuscript and the deck against the outputs found stale secondary values the BBR update had missed; all fixed and re-verified: offset-removed rule 54/93 (11 misses fixed, 6 hits lost) and extreme-only 44/93, noise budget Chalfont 17-18 % / 34-37 %, mirror-Dice exclusion 61/89 and 57/89, LR+ 6.0 / kappa 0.71, lobe-size normalised localization 27/72 (now `perfusion_z_lateralization.py::lobe_fraction_localization`), the 16/72 lobe bar = multivariate model (not the regional statistic), Fig. S4 numbers read from the outputs, Fig. S2 regenerated (`figS2_chalfont_cases`), deck slides 7, 10, 16, 22-24, 37-49, 57, 62 and speaker notes. Lesson: after a re-run, audit every deliverable (incl. notes and figures with hard-coded numbers) against the outputs.
+- **Region-level reference, hypo/hyper at the lesion, label check (2026-12-02, three user goals):**
+  `scripts/audit/perfusion_z_lateralization.py --dataset chalfont|inhouse --lesions` (outputs in `ez_analysis_mdt/perfz/<dataset>/`).
+  **What exists to verify a named region:** in-house = text only (thesis Tables 11/14 via private `Dataset/reference_sources.csv`): a structure is
+  named in 11 of 13 unilateral patients, no lesion mask / electrode coordinates / post-op image (`inhouse_region_reference()`, `REGION_WORDS` ->
+  `region_reference.csv`: 21 region pairs, label side lower 13, beyond controls 3, named structure = most asymmetric of 37 in 2/11 = the two
+  tumours P025, P026, both hypo). Chalfont = `ez_lobe` for 72 + **hand-drawn lesion masks** in
+  `/home/amin/multimodal/chalfont/data14/gavin/data.lesion.masks/{new.masks/update, flair.t1.with.olivia, flair.t1.updated}/<ID>_Lesion.nii.gz`
+  (80 subjects, 46 of the 93 analysed, native staged-T1 grid; latest correction taken first), warped with the subject's fnirt warp to
+  `external_chalfont/lesions_sym/` (`warp_lesions()`); 47 MRI-negative patients have nothing beyond lobe text.
+  **Results (44 masks on the label side; every number against the same mask on the 66 LOO controls):** lesion CBF lower than its mirror 37/44
+  (sign p = 5e-6), beyond the control range hypo 10 / hyper 1 (D019, FCD); HS 20/22 lower, tumours 7/9 lower and 0/9 hyper; the pipeline's
+  |median z| >= 2 test fires at 0/44 lesions (43 subtle, 1 mixed). Flagged share of the lesion above the control 95th pct. 19/44 (cavernoma 4/4,
+  gliosis 3/3, FCD 3/5, HS 8/22, tumour 1/9); largest cluster pair at the lesion (+8 mm) 19/44 vs 18 % in controls, top-3 25/44 vs 34 %; any
+  cluster inside the lesion 42/44 but 79 % of controls; report's largest cluster names a lesion region 7/44, 3 most-flagged regions 12/44 (#4),
+  18/44 (#3), always hippocampus 26/44; lobe 15/44 vs always temporal 33/44. All 93: hyper-dominant maps 31 -> rule right 10/31 (label-side
+  temporal lobe actually lower in 19/31, offset +0.77 SD) vs hypo-dominant 39/62 (-0.67 SD); existing rule table: assume-hypo `flip` 54/93,
+  hyper-only 15/31 -> the hyper class is mostly the offset, keep it as a descriptor, do not let it choose the side.
+  **Do results change (goal 3):** no headline number. **D062** is labelled R (`side_column`) but the mask, the recruitment log ("Left hippocampal
+  atrophy and sclerosis") and FIRST volumes (L 1759 vs R 2755 mm3) are left and all 10 methods call left. **Handled as a sensitivity analysis,
+  not a label edit** (the reference was fixed before the analysis; `subjects.csv` untouched): `label_sensitivity()` re-scores the label-free calls
+  -> `ez_analysis_mdt/perfz/chalfont/label_sensitivity.csv`, manuscript Table S12 (`tab:label_sensitivity`), deck slide 48: every method +1
+  correct (rule 50, regional z 61, cal. 13/14, Flow 65, FIRST 63, sequential 68; 44 L / 49 R), balanced accuracy +0.008 to +0.013, AUC -0.001 to
+  +0.022, no conclusion moves; label-fitted statistics (nested LOO, logistic, Youden) not re-estimated. If the clinical team confirms left, change
+  `LABEL_REVIEW` into a real override in `build_subjects.py`, re-run the Chalfont chain and audit every deliverable. D035 = left HS + right occipital damage (mask is the occipital lesion); D016/D023/D036 log-text conflicts checked, label holds.
+  Deliverables: figure `scripts/make_manuscript_figures.py::figS_lesion_reference` (+ deck crops in `visual_analysis/lesion_reference/`);
+  deck **72 slides**: 36-37 "Hypo or hyper (1/2, 2/2)" after the direction-rule slide, 46-47 "Region reference (1/2, 2/2)", 48-49
+  "Region-level localization (1/2, 2/2)", 50 "Do the results change?" after the localization audit (later slides +2 / +7; builder in the session scratchpad drops and re-adds by title, and
+  must call `rename_slide_parts` after a drop or part names collide); manuscript: Methods pointer in `sec:perfz`, one Results sentence,
+  Discussion direction sentence and Limitations phrase rewritten, supplement `sec:lesion_reference` (tab:lesion_reference,
+  fig:lesion_reference, tab:region_localization = Table S15, fig:region_localization) + a label-check paragraph and Table S12 in `sec:provenance`; 42 pages, main text ~4,995 words (4,911 + 84 by a re-implemented
+  counter; the original `ms/wc.py` is gone). Viewer: all-layers view outlines the drawn lesion (green) for the 46 Chalfont patients. Tests
+  `test_lesion_direction_rule_matches_pipeline_and_pathology_classes`, `test_lesion_reference_counts_and_label_conflicts`, `test_label_sensitivity_keeps_the_recorded_reference`. Caveats: post hoc;
+  lesional patients only; low-grade tumours only; atrophy / signal void lowers CBF inside a mask irrespective of perfusion.
+- **Region-level localization (2026-12-02, user goal "region level, not only lobe level"):** `scripts/audit/perfusion_z_lateralization.py --dataset
+  chalfont|inhouse --regions [--reuse]` (`region_localization()`; outputs in `ez_analysis_mdt/perfz/<dataset>/`: `region_localization.csv` summary,
+  `region_localization_hits.csv`, `region_localization_per_patient.csv` = the top-3 regions of every analysis for EVERY unilateral patient,
+  `region_features.csv` cache; run the Chalfont pass under run_capped, ~7 min). Unit = the 37 region pairs. **Reference region:** regions covering
+  >= 10 % of a drawn lesion (44 Chalfont) or the structure named in the record (`REGION_SETS` words; Chalfont 20 from the SEEG workbook
+  'Localisation' column + recruitment log, 6 tentative = every naming statement carries a '?'; in-house 11 from thesis Tables 11/14, gliosis /
+  white-matter hyperintensities excluded as incidental). Lobe words name no region -> 29 Chalfont and 2 in-house (P022, P028) patients cannot be
+  scored at region level; D062 (label under review) is not scored. **Rankings:** report's largest clusters; #4 share of |zAI| >= 1.96; #3 share of
+  z <= -2 on the reference side; both also as z against controls (Chalfont only: no in-house control zAI maps); regional z_LI (|z| and towards the
+  reference side). Hit = a reference region in the top 1 / top 3; null = each of the 66 controls ranked the same way against the other 65 (or chance
+  from the reference-set size, 5 % / 16 %). **Results, Chalfont n = 64:** top 1 9-12, top 3 13-24 (best #3 share 24/64; controls 11-16 %; p <= 0.005
+  for the share rankings and signed z_LI, report 16/64 p = 0.04 vs chance, unsigned z_LI p = 0.06), median rank of the reference region 5-8 of 37;
+  **always 'hippocampus' 33/64**. Reference outside the hippocampus (n = 31, prior scores 0): top 3 up to 14/31 (#3 vs controls; controls 17 %),
+  top 1 up to 9/31 (z_LI); hippocampal references (n = 33): top 3 at most 12/33. In-house n = 11: top 1 = 2 for every ranking except #4 share (1),
+  always P025 / P026 (the tumours); always hippocampus 7/11. Reading: region-level localization is above the control rate but right in a minority,
+  and adds information only for extra-hippocampal lesions. Figure `make_manuscript_figures.py::figS_region_localization`; deck slide 48;
+  manuscript: Methods pointer + one Results sentence + Limitations phrase, supplement paragraphs in `sec:lesion_reference`, Table S15. Tests
+  `test_region_words_name_regions_and_lobe_words_do_not`, `test_region_level_localization_counts`.
+- **Region-level localization: failure analysis and calibrated ranking (2026-12-02, user goal "why localization does not match the labels; fix it
+  for seizure, tumour, hypo/hyper"):** `region_localization()` in `scripts/audit/perfusion_z_lateralization.py` (`--regions`). **Causes**
+  (`region_localization_diagnosis.csv`, `_control_first.csv`): (1) the thalamus, in no reference, outranked the reference region in 22/64 external
+  and 7/11 in-house patients but is first in only 5/132 control rankings = remote thalamic effect (choi2003thalamic, PMID 12557048, added to
+  references.bib); (2) Gaussian z of a thresholded share over-rewards small regions (transverse temporal first in 14 % of control rankings);
+  (3) signal ceiling: reference region beyond the control 95th pct in 17/64 (in-house 3/11), tumours within the control range at the lesion 8/9.
+  **Fixes, chosen on the 44 drawn lesions (development), tested on the 20 record references (held out) + 11 in-house:** `hypo_pct` = empirical
+  control percentile of the hypoperfused share, thalamus not a candidate (control-first max 6 %); `hypo_pct_atrophy` = FIRST hippocampus/amygdala
+  volume asymmetry beyond the control 95th pct on the reference side ranked first (external only); `hypohyper_pct` = larger of hypo and hyper
+  percentiles (tested, worse). **Results (top 3 / top 1):** all 64: share3 24 -> hypo_pct 33/15 -> +atrophy 39/28 (always hippocampus 33/33);
+  development 18 -> 23 -> 30; held-out 6-7 -> 10/20 (controls 21 %, p = 0.003), +atrophy 9/20; hypo-or-hyper 25/64. By pathology (top 3): HS 7 ->
+  13 -> 21/24, MRI-negative 5 -> 8/15, gliosis 4/4, tumours 3/9 throughout (normal perfusion), FCD 3/7, cavernoma 2/4; the one hyper lesion (D019)
+  ranked first by every calibrated version. In-house unchanged 2/11 (HCP controls from another scanner; no native volumes) -- in-house control
+  shares are now computed (LOO perfusion z from the band accumulators; no control zAI maps, so no #4 control rate). Per patient:
+  `region_localization_per_patient.csv` (`hypo_pct_detail`: each named region with hypo/hyper and control percentile). **Platform:** viewer option
+  22 (regional normative) now prints the calibrated region ranking (`region_localization_lines()`); option numbers unchanged. Manuscript: Results
+  sentence, supplement paragraph + Table S15 (development / held-out / in-house columns, 11 rankings), Fig. S region localization (green =
+  calibrated); deck 72 slides: 48 "Region-level localization (1/2): why it missed the labels", 49 "(2/2): after the fixes", 50 "Do the results
+  change?" (region line updated). Main text 4,949 by the re-implemented counter (~4,987 on the original scale). Tests
+  `test_calibrated_region_ranking_fixes_and_holds_out` (+ updated `test_region_level_localization_counts`).
+  **Round 3 (tumours), tested and NOT adopted:** regional T1 mean / 10th-pct / LI deviation and focal T1 (99th pct of a voxel-wise |z| of
+  brain-median-normalized, 1.5-voxel-smoothed 2-mm T1 vs the 66 controls), alone or averaged with perfusion: development 15-22/44, held-out
+  1-8/20, tumours 3-4/9 (prototypes + results in the session scratchpad `loc/`, not in the repo). Tumours remain the data's limit.
+  **Platform:** features now cover every patient with maps (17 in-house, 99 Chalfont, bilateral/unclear included) and
+  `region_ranking_report.csv` gives the label-free top-3 regions on BOTH sides (hypo/hyper/atrophy, control percentile);
+  `06_clinical_interpretation.py::_region_ranking()` adds a "WHERE (calibrated region ranking)" block to every surgeon report
+  (txt + json key `region_ranking`; reports regenerated 2026-12-02 for both cohorts, cohort_concordance.csv byte-identical). Test
+  `test_clinical_report_carries_label_free_region_ranking`; 103 pass.
+  **Round 4 (in-house), not adopted:** MNI-space aseg atrophy (`ez_analysis_mdt/perfz/inhouse/aseg_volume_ai_mni.csv`; normalization hides
+  P017's known left atrophy, only P024's cavity is extreme) and a site-matched reference (other 16 in-house patients): both 2/11, the tumours
+  P025/P026. Remaining limits are in the data (METHODS_AUDIT s. 18, last paragraph).
+  **Round 5, Flow map** (`--regions --flow` -> `ez_analysis_mdt/perfz/chalfont_flow/`): worse than TC for localization (calibrated 26 vs 33/64, held-out 7 vs 10/20); not adopted.
+- **Where in the brain (2026-12-07, user goal: localization explained for clinicians/surgeons):** `perfusion_z_lateralization.py --dataset <c> --atlas`
+  (`region_atlas()`) -> `ez_analysis_mdt/perfz/<c>/region_atlas.csv`: per region pair and side, hypoperfused share (#3 z <= -2) beyond the
+  band's control 95th pct (controls LOO, rate ~6 %), patients aligned to the EZ side, exact McNemar ipsi vs contra, strata, drawn-lesion counts.
+  External (93): ipsi > contra insula 21.5/9.7 (p 0.003), hippocampus 19.4/8.6 (0.013), entorhinal 19.4/9.7 (0.02), med. orbitofrontal 12.9/5.4
+  (0.04), temporal pole trend; HS: hippocampus 28/4; MRI-negative: rostral ACC 23/9, mOFC 17/4; bilateral (no side): thalamus 19/15,
+  paracentral 24/19, precentral; amygdala not lateralizing; hyper mostly contralateral (mirror); none survives FDR (exploratory). In-house
+  13: nothing significant, flagged 3.4x control rate both sides (site). Mechanisms + 10 PubMed-verified refs (lim2008pasl, henry1990interictal,
+  wong2010extratemporal, chassoux2004metabolic, feeney1986diaschisis, grade2015asl, macintosh2010arrival, asllani2008pvc,
+  knowlton2001hippocampal, rowe1991postictal; alsop2015recommended got its PMID note). Manuscript: Results + Discussion sentence (4 new
+  main-text refs; main text cites 40), supplement `sec:region_atlas` (Table tab:region_atlas, Fig fig:region_atlas =
+  `make_manuscript_figures.py::figS_region_atlas`), viewer paragraph + `fig:viewer_captures` (`figS_viewer_captures`, real FSLeyes windows
+  P016/D030 options 13/16/22) in `sec:workflow`; main text 4,960 (scratchpad counter; trimmed redundant numbers); `-{}-` in \texttt; three
+  oversized floats shrunk. Deck 109 slides: 50-52 'Where in the brain (1/3)-(3/3)' after region-level localization (builder
+  `add_where_slides.py` + `where_cites.json` in the session scratchpad); later slides +3 (Methods by cohort now 59-61, viewer tour 79-109).
+- **Methods by cohort (2026-12-07, user goal: which methods work on which cohort and why):** `python scripts/v2/multimetric_comparison.py --cross`
+  (`cross_cohort()`) -> `ez_analysis_mdt/v2/cross_cohort/{cohorts,methods}.csv`: every method's calls from `misdetected/<dataset>/cases.csv`,
+  balanced accuracy (no call = not right) with patient bootstrap CI, exact one-sided binomial p vs the majority baseline, between-cohort
+  difference (bootstrap CI), strata. **What each cohort can show:** in-house n = 13 needs 12/13 to beat the baseline (CI +-0.27), Chalfont 59/93
+  (+-0.10). Voxel control SD of AI in 37-pair GM 57.5 % in-house (bands 53.0/57.5/64.4) vs 29.8 % Chalfont (same scanner), flagged GM patients /
+  LOO controls 12.6/6.9 vs 9.4/6.1 %, median |global offset| 0.78 vs 0.74 SD (similar: the offset is not a cohort difference). **Results:** no
+  method evaluable on both differs detectably (largest #3 +0.14, CI -0.14 to 0.43) except the calibrated regional call (12/14 vs 0/2 calls);
+  above baseline only external: sequential 67/93 (0.72, p = 0.0002), Flow regional 64/93 (0.68), FIRST volume 62/93 (0.68), TC regional 60/93
+  (0.64, p = 0.02); none in-house (unblinded readings 9/13 included). Clinical: FIRST 22/25 in HS but 28/47 MRI-negative; regional perfusion
+  31/47 MRI-negative (p = 0.02) = the only signal above chance there; Flow 16/21 other lesions. Manuscript: one Discussion sentence
+  (sec:method_comparison) + Supplementary Section S19 `sec:cross_cohort` (Tables S21 tab:cross_cohort_data, S22 tab:cross_cohort, Fig. S6
+  fig:cross_cohort = `make_manuscript_figures.py::figS_cross_cohort`); main text 4,954 by the scratchpad counter (two sentences trimmed);
+  all `\paragraph{X.}` headings lost their trailing period (the class adds one: 'X..' was printed). Deck slides 59-61 (were 56-58) 'Methods by cohort
+  (1/3)-(3/3)' after the league table (builder `add_cross_cohort_slides.py` in the session scratchpad). Test `test_cross_cohort_method_comparison`.
+- **Viewer tour appendix (2026-12-07, user goal: real terminal + FSLeyes images in the deck):** `python interactive_viewer.py --subject <ID> --tour [N ...]`
+  (`run_tour()`) types every menu option into the real menu, runs FSLeyes on a nested Xephyr display (:7), grabs each window unmodified
+  (`import -window`, once drawn and two grabs agree) and renders the terminal text (`render_terminal_png()`) -> `visual_analysis/viewer_tour/<ID>/`
+  (NN_<option>.txt, _terminal.png, _fsleyes.png, index.tsv; a partial tour updates its rows). Samples P016 (in-house, R mesial TLE, stereo-EEG,
+  rule R) and D030 (Chalfont, L HS + FCD, resected, rule Strong-L). Deck (now 109 slides): 79 = 'Viewer 0/30' (menu + how to run/capture), 77-106 =
+  one slide per option (in-house left, Chalfont right; FSLeyes window or the PNG the option opens on top, terminal below). Builder in the session
+  scratchpad (`add_viewer_tour_slides.py` + `tour_text.py`, drops titles starting 'Viewer'). Found and fixed on the way: option 28 (island
+  cleaning) showed nothing for every patient since the consensus atlas was wired in (`clean_overlay.set_dataset` passed a set to np.isin ->
+  empty mask; test `test_island_cleaning_fixed_atlas_mask_keeps_the_37_pairs`); option 22 printed the calibrated region ranking twice.
+  Chalfont options 26-27 read the network share and can take > 15 min (NFS waits).
+- **Deliverables audit (2026-12-07, finished 2026-12-08):** two read-only audits (manuscript completeness/tone; deck slides 36-58
+  and 76-106) after the topography, by-cohort and viewer-tour additions; all findings applied and re-checked. Manuscript: 25 tone/consistency
+  edits (abstract Conclusions no longer says "no localizing signal"; "no method differed between cohorts" qualified by the 12/14 vs 0/2
+  calibrated regional calls, Fisher p = 0.05; region SD cut stated in AI units: ~6x in-house 58 -> 7-11 %, ~3x external 29.8 -> 9 %, never
+  "tenfold"; thesis readings "made beside the presumed EZ", never "unblinded"; Gaxiola-Valdez 2017 = postictal HYPOperfusion, Rowe 1991 =
+  postictal hyperperfusion; Fig. S2 caption gives D062's left evidence; in-house calibrated regional calls 1-2), American spelling throughout
+  (31 replacements; bib keys/labels untouched), hippocampal-sclerosis counts explained (22 alone, 25 with dual pathology in the 93,
+  24 of the 64 region-scored, 18 = recruitment grouping for the structural prior), label-sensitivity caption names its statistic.
+  Build: 46 pages, no undefined refs, main text 4,961 by the scratchpad counter. Deck (109 slides): 17 number fixes (e.g. 66 controls =
+  70 - 3 ASL QC - 1 duplicate C025; Chalfont voxel SD 30 % not 55-70 %; in-house largest-cluster temporal 2/13) + 30 wording edits.
+  Not changed (judged consistent): the Discussion's "boundaries and noise" explains where the LARGEST cluster lands; the region atlas's
+  insula/orbitofrontal network finding is about the ipsilateral EXCESS.
+- **Deck protocol slides split (2026-12-01):** old slide 7 is now 7 = "Protocol check (1/2): the four analyses" (#1-#4 only)
+  and 8 = "Protocol check (2/2): one template, two starting points" (parcellation, CBF start space, step 1 ASL -> T1,
+  step 2 T1 -> template, resampling; callout: both cohorts use FLIRT + FNIRT, only Chalfont's step 1 is FLIRT-only
+  because HCP-ASL already did it in-house). Step-1 row now says BBR (167/170 kept) and flags TC-Flow primary as a
+  deviation. Slide 9 (template) gained a registered/analysed count table (180/180 HCP, 17/17 in-house, 70/66 Chalfont
+  controls, 100/99 Chalfont patients; 367/362). The dense Chalfont chain slide became 11 = "Chalfont registration (1/2):
+  five steps per subject" (badge | plain words | command as run) and 12 = "(2/2): template, atlas and QC"; its stale
+  "Flow never scored" line now gives Flow 64/93 vs TC 60/93. Later slides moved by +2 (65 slides); slide numbers
+  quoted in dated entries above them are as of their date.
+  **Whole-deck restyle (2026-12-01, user goal: legible, pipeline-style, bold key facts):** every slide rewritten as
+  numbered steps (accent-blue labels) + bold key numbers + a "→" takeaway, captions say what to look at, notes on
+  every slide; content kept. Titles changed on many slides (e.g. 16-19, 22, 27-33, 36, 38, 44-47, 51, 56, 59-61, 64),
+  so any older slide script anchored on the old titles must use the new ones. Content fixes verified against outputs:
+  slide 17 mirror-Dice exclusion 61/89 Flow, 57/89 TC; 28 clusters 18-connected; 31 Otsu 15.6 %; 34 the 698/562/3883/2
+  pairs are 1.96-cluster counts; 34-35 GM-mean normalisation removes the offset but is not a fix; 40 notes: the two
+  in-house calibrated regional calls (P017, P029, both L) point right (both wrong); 40/45/47 PVC tried (59-60/93, no
+  gain); 46/47 native-space FIRST volumes done on Chalfont; 48 TC row repeats row 3.
 - **Table S2 ranking (2026-11-18, user goal):** `scripts/per_index_discrimination.py` ranks the 15 indices by
   min(sensitivity, specificity) (sens = left called left /8, spec = right called right /5), ties by balanced
   accuracy then AUC; columns `min_sens_spec`, `balanced_accuracy`, `left_correct`, `right_correct`. Glass's delta /
