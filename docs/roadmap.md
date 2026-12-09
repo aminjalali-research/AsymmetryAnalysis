@@ -10,7 +10,19 @@ Items are grouped by horizon. Within each section, items are unordered — prior
 
 ---
 
-## Recently delivered (2026-10-20)
+## Recently delivered (2026-11-18 to 2026-12-09)
+
+- ✅ **External ASL-to-T1 step re-estimated** with boundary-based registration and the whole external chain re-run; scored on independent checks (CBF outside the brain and in the ventricles). Current external numbers: pre-specified voxel rule 49/93 (balanced accuracy 0.53; majority side 50/93), strong or moderate call in 44/66 (67%) of leave-one-out controls.
+- ✅ **Control-referenced regional index, z first** (`scripts/v2/analyze_v2.py::z_first_index`): each side z-scored against the controls, control percentiles compared, mean over 37 pairs. External 65/93 (0.70, AUC 0.71), calibrated calls 12/14; MRI-negative 32/47; in-house 9/13. Post hoc: gain over the LI-first statistic (60/93, 0.64) within the selection margin (split-half 0.60).
+- ✅ **Sequential structural-perfusion rule** (`scripts/audit/volume_ai_chalfont.py`): hippocampal volume asymmetry (FSL FIRST) read first, the regional index otherwise: 67/93 (0.72).
+- ✅ **Order of operations audited** (`scripts/audit/ai_definitions.py`): twelve index forms at the regional and the 8-mm voxel scale. The direct ratio of z-scores is not a valid index (45–46/93); per voxel the z-first form equals the asymmetry-first one (59 vs 57 of 93, p = 0.69).
+- ✅ **Region-level reference and localization** (`scripts/audit/perfusion_z_lateralization.py --lesions / --regions / --atlas`): 44 drawn lesion masks, calibrated region ranking (top 3 in 33/64, 39/64 with the atrophy prior), regional topography of the abnormality.
+- ✅ **Methods by cohort** (`scripts/v2/multimetric_comparison.py --cross`), misdetected-case analysis and viewer tour (`interactive_viewer.py --misses`, `--tour`).
+
+## Delivered 2026-10-20
+
+The external-cohort numbers in this block were obtained with the first ASL-to-T1 matrices; the block above gives the current ones.
+
 
 - ✅ **Methods audit** (`docs/audit/METHODS_AUDIT_2026-10-20.md`): voxel noise budget (control SD of AI 55–70% at 0.8 mm), direction class shown to track the global CBF offset from off-site controls, tier definition documented as implemented, mirror SD pooling shown to be a no-op, two independent code reviews applied.
 - ✅ **External validation on the Chalfont cohort** (`--dataset chalfont`, `scripts/chalfont/`): pre-specified endpoint 58/93 (0.63) with a 56% control false-positive rate for strong/moderate calls.

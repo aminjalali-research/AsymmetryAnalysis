@@ -4,10 +4,12 @@
 
 ## What this project answers
 
-For 15 epilepsy patients (P013–P027) with arterial spin labeling (ASL) perfusion MRI, find:
+For 17 epilepsy patients (P013–P030, P014 excluded) with arterial spin labeling (ASL) perfusion MRI, find:
 
 1. **Pipeline A — ROI-based MDT discrimination** (`05_roi_discrimination.py`): Does a patient's left-vs-right perfusion laterality, summarized as a single per-patient score, agree with the MDT-reviewed seizure-onset side?
-2. **Pipeline B — Voxel-wise zAI** (`02_compute_zai.py` etc.): At which *voxels* is this patient's left-vs-right asymmetry statistically abnormal compared to age/sex-matched healthy controls?
+2. **Pipeline B — Voxel-wise zAI** (`02_compute_zai.py` etc.): At which *voxels* is this patient's left-vs-right asymmetry statistically abnormal compared to age-band healthy controls?
+
+3. **Control-referenced regional index, z first** (`scripts/v2/analyze_v2.py`, post hoc): each side's regional CBF is z-scored against the controls, the two control percentiles are compared, and the result is z-scored against the controls' own index and averaged over the 37 region pairs. This is the principal regional statistic (external cohort 65/93, balanced accuracy 0.70, in-sample). The same form was also scored per voxel on the 8-mm smoothed maps (`scripts/audit/ai_definitions.py`, `zphi_raw`: AI_z(v) = [P(v) - P(v~)] / [P(v) + P(v~)], P = Phi(z)); it gave 59/93 against 57/93 for the asymmetry-first map (exact McNemar p = 0.69), so the production voxel-wise pipeline keeps the asymmetry-first zAI.
 
 The two pipelines are independent. Pipeline A is the discrimination claim; Pipeline B is the spatial localization claim. Together they form the manuscript's two core results.
 
@@ -34,6 +36,20 @@ The two pipelines are independent. Pipeline A is the discrimination claim; Pipel
         |
         v
   ez_analysis_mdt/   (ROC, LOOCV, method comparison)
+
+  symreg/sym_perf/<ID>_perf_sym.nii.gz + parcellation
+        |
+        v
+  scripts/v2/prep_subject_features.py   (regional CBF per side  ->  v2_features/)
+        |
+        v
+  scripts/v2/analyze_v2.py              z-first index:
+        |                                 z_s,i  = (CBF_s,i - mu_s,i) / sigma_s,i     each side vs controls
+        |                                 P_s,i  = Phi(z_s,i)
+        |                                 AI_z,i = (P_L,i - P_R,i) / (P_L,i + P_R,i)  then the two sides
+        |                                 z_AIz  = mean over 37 pairs of z(AI_z,i) vs controls
+        v
+  ez_analysis_mdt/v2/<dataset>/         (sign call; calibrated call at the control 95th percentile)
 ```
 
 ## Current state (2026-10-20)
@@ -53,7 +69,8 @@ The cohort is 17 patients (P013–P030, P014 excluded; 13 unilateral) and 180 HC
 | – | `analyze_zai_distributions.py` | Methodology validation (threshold sensitivity) |
 | – | `interactive_viewer.py` | FSLeyes viewer, menu in Methods order (options 1–30; [08-interactive-viewer.md](08-interactive-viewer.md)) |
 | 6 | `06_clinical_interpretation.py` | Reporting tiers, production rule, call strength, cohort concordance |
-| – | `scripts/v2/*.py` | Enhanced estimators: regional normative z, smoothed z-mass, leave-one-out calibration, multi-metric comparison |
+| – | `scripts/v2/*.py` | Control-referenced estimators: z-first regional index (principal), LI-first regional z, smoothed z-mass, leave-one-out calibration, multi-metric and cross-cohort comparison |
+| – | `scripts/audit/*.py` | Noise budget, index forms and order of operations (`ai_definitions.py`), analysis 3 and region-level localization, hippocampal volume and the sequential rule |
 | – | `scripts/chalfont/*.py`, `dataset_config.py` | External cohort staging, QC, atlas, registration, pre-specified evaluation |
 | – | `scripts/run_capped.sh` | Memory-capped, detached execution of any long run |
 

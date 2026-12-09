@@ -42,19 +42,19 @@ there, so a reorder renumbers everything at once (test `test_menu_follows_method
 | Options | Menu section | Manuscript (Methods) | Deck slides |
 |---|---|---|---|
 | 1–2 | Inputs (original space, in-house) | MRI acquisition and processing | 3 Two cohorts · 5 Framework |
-| 3 | Analysis #1, regional LI (Pipeline A) | Regional asymmetry analysis | 27 Pipeline A, visually |
-| 4–10 | Left-right symmetric registration | Left–right symmetric registration | 8 template · 9 three datasets · 10 Chalfont chain · 11 one subject per dataset · 12 calibration and QC |
-| 11–13 | Analyses #2 and #4: voxel AI, control normative, zAI | Asymmetry index and normative z-score | 13 index form · 15 one voxel, its mirror · 16 control normative · 18–19 calibration · 20/22 noise budget |
-| 14–15 | Thresholding: clusters at 1.96 (`02_`), clinical maps (`03_`) | Thresholding | 23 z map → clusters → tiers · 24–26 thresholding methods |
-| 16–17 | Direction: #3 as the rule's input, direction classes | Direction-of-abnormality inference | 29 class tracks the offset · 30 direction rule step by step |
-| 18–21 | Lateralization decision: report, top-3, 37 regions, combined | Lateralization decision and clinical scope | 31 representative cases · 46 what the clinician should read |
-| 22–23 | Post hoc: regional normative z_LI, #3 on its own | Enhanced estimators; Direct perfusion z-score | 34–35 regional normative estimator · 36–37 method #3 |
-| 24–25 | All layers of one subject | (summary view) | 14 #3 next to #4, same slice |
-| 26–27 | Misdetected cases: every method against the reference, and why | Supplementary S14 (Results) | 50–57 misdetected cases |
+| 3 | Analysis #1, regional LI (Pipeline A) | Regional asymmetry analysis | 37 Pipeline A, visually (score formulas on 9) |
+| 4–10 | Left-right symmetric registration | Left–right symmetric registration | 13 template · 14 three datasets · 15–16 Chalfont chain · 17–19 ASL → T1 audit · 20 one subject per dataset · 21 calibration |
+| 11–13 | Analyses #2 and #4: voxel AI, control normative, zAI | Asymmetry index and normative z-score | 6 notation · 22–23 index form · 25 one voxel, its mirror · 26 control normative · 28–29 calibration · 30/32 noise budget |
+| 14–15 | Thresholding: clusters at 1.96 (`02_`), clinical maps (`03_`) | Thresholding | 33 z map → clusters → tiers · 34–36 thresholding methods |
+| 16–17 | Direction: #3 as the rule's input, direction classes | Direction-of-abnormality inference | 39 class tracks the offset · 40 direction rule step by step · 41–42 hypo or hyper |
+| 18–21 | Lateralization decision: report, top-3, 37 regions, combined | Lateralization decision and clinical scope | 43 representative cases · 69 what the clinician should read (rule formulas on 10) |
+| 22–23 | Post hoc: regional normative z_LI, #3 on its own | Enhanced estimators; Direct perfusion z-score | 46–47 z-first regional index (formulas on 7–8) · 48–49 method #3 |
+| 24–25 | All layers of one subject | (summary view) | 24 #3 next to #4, same slice |
+| 26–27 | Misdetected cases: every method against the reference, and why | Supplementary S14 (Results) | 70–77 misdetected cases |
 | 28–30 | Display aid and utilities | — | — |
 
-Where the deck differs: it shows Pipeline A (slide 32) after thresholding and the #3/#4 side-by-side (slide 19)
-before the index; the viewer keeps the manuscript order, in which the regional analysis needs only the inputs
+Where the deck differs: it shows Pipeline A (slide 37) after thresholding and the #3/#4 side-by-side (slide 24)
+before the voxel walkthrough; the viewer keeps the manuscript order, in which the regional analysis needs only the inputs
 (in-house it runs on the patient's own FreeSurfer parcellation in MNI space, before any symmetric registration).
 
 Options 11, 12 and 13 open on the same voxel (the strongest clinical-tier cluster) and print its arithmetic, so one
@@ -274,7 +274,7 @@ R (moderate).
 | 20 | 37-region view (table + overlay) | zAI inside the 37 region pairs, \|zAI\| ≥ 4; top-5 regions printed | peak | yes |
 | 21 | combined presurgical view (recommended) | zAI ≥ 1.96 (faded) + clinical zAI ≥ 3 (both members) + outlines; hidden: #3, mean CBF, side masks | strongest clinical cluster | yes |
 | **Post hoc** | | | | |
-| 22 | regional normative z_LI (enhanced estimator i) | z_LI = (LI − control mean)/control SD per pair (`scripts/v2/analyze_v2.py`), painted like option 3, \|z\| ≥ 1, saturating at 3; prints the mesial, temporal and all-37 means (equal to `ez_analysis_mdt/v2/<dataset>/R_patients.csv`) and the calibrated temporal call; then the **calibrated region ranking** (2026-12-02): the three regions ranked first on the reference side by the control percentile of the hypoperfused share (thalamus excluded), each with hypo or hyper and its control percentile, the same with atrophy beyond controls first (external), the reference regions (drawn lesion or record) and the rank at which they were found, and the old largest-cluster naming for comparison (`ez_analysis_mdt/perfz/<dataset>/region_localization_per_patient.csv`, from `scripts/audit/perfusion_z_lateralization.py --dataset <d> --regions`) | — | yes |
+| 22 | regional normative z_LI (enhanced estimator i) | z_LI = (LI − control mean)/control SD per pair (`scripts/v2/analyze_v2.py`), painted like option 3, \|z\| ≥ 1, saturating at 3; prints the **z-first index** first (2026-12-09, principal regional statistic: z of each side against the controls → P = Φ(z) → AI_z = (P_L − P_R)/(P_L + P_R) → z → mean of the 37 pairs, with its calibrated call; `Z_all37` of `R_patients.csv`), then the LI-first mesial, temporal and all-37 means (equal to `ez_analysis_mdt/v2/<dataset>/R_patients.csv`) and the calibrated temporal call, and AI_z beside z_LI for each temporal pair; then the **calibrated region ranking** (2026-12-02): the three regions ranked first on the reference side by the control percentile of the hypoperfused share (thalamus excluded), each with hypo or hyper and its control percentile, the same with atrophy beyond controls first (external), the reference regions (drawn lesion or record) and the rank at which they were found, and the old largest-cluster naming for comparison (`ez_analysis_mdt/perfz/<dataset>/region_localization_per_patient.csv`, from `scripts/audit/perfusion_z_lateralization.py --dataset <d> --regions`) | — | yes |
 | 23 | #3 on its own: hypo / hyper clusters | `_hypo_clusters` (blue), `_hyper_clusters` (red), z beyond ±1.96, ≥ 10 voxels, region outlines on; prints the #3 rule (hypoperfused 37-pair gray-matter voxels at z ≤ −2, L vs R) from `ez_analysis_mdt/perfz/<dataset>/subjects.csv` | — | yes |
 | **Summary** | | | | |
 | 24 | all layers in FSLeyes | template, atlas, CBF, #3, #4 and clinical zAI; only the template and clinical layers on; for the 46 Chalfont patients with a hand-drawn lesion, its outline in green (`external_chalfont/lesions_sym/<ID>_lesion_sym.nii.gz`, built by `scripts/audit/perfusion_z_lateralization.py --dataset chalfont --lesions`) | strongest clinical cluster | yes |

@@ -91,6 +91,8 @@ Common pattern of the methods that work: regional or smoothed quantities, relati
 
 ## 5. Enhanced estimators (v2) on both datasets
 
+> Numbers in this section are as obtained on 2026-10-20 with the first external ASL-to-T1 matrices. Current values: Section 15 (re-estimated step 1) and Section 19 (z-first regional index, now the principal regional statistic).
+
 Code: `scripts/v2/prep_subject_features.py` (ROI means with the subject's own parcellation or the fixed atlas; 8-mm-smoothed CBF on a mirror-symmetric 2.4-mm grid) and `scripts/v2/analyze_v2.py` (regional normative LI z per ROI; smoothed voxel-wise normative AI with hypoperfused-mass lateralization; every threshold calibrated on leave-one-out controls at a 5 % false-positive call rate). Outputs: `ez_analysis_mdt/v2/<dataset>/`.
 
 **Noise budget at the regional level.** Control SD of LI per ROI is 4–5 % (hippocampus 4.4–5.0 % in-house, 4.7 % Chalfont; median over 37 ROIs 3.9–5.5 %), i.e. ≈ 8–11 % in AI units, ten times smaller than the voxel-wise SD of Section 3.1. A 10–20 % asymmetry is a 1–2.5 SD event at the regional level and invisible at the voxel level.
@@ -144,6 +146,8 @@ Minor:
 ## 7. As-implemented method on Chalfont (pre-specified primary endpoint)
 
 All stages completed 2026-10-20 13:00 (`external_chalfont/results_zscore/lateralization/eval_*.csv`).
+
+> As obtained on 2026-10-20. After the step-1 re-estimation (Section 15) the primary rule is 49/93 (balanced accuracy 0.53) with a strong or moderate call in 44/66 (67 %) of the leave-one-out controls.
 
 | Quantity | Value |
 |---|---|
@@ -603,3 +607,147 @@ is larger), arrival-time-corrected multi-delay CBF, and a voxel-level reference 
 `ez_analysis_mdt/perfz/chalfont_flow/`), which lateralizes better than the TC map, localizes worse with every ranking: calibrated perfusion 26 vs
 33 of 64 (held-out 7 vs 10 of 20), with atrophy first 36 vs 39. The TC map stays the source for region-level localization.
 
+
+## 19. z first, then the asymmetry index (deck slide 6 proposal, 2026-12-09)
+
+Proposal: z(v) = [CBF(v) − μ_CBF(v)]/σ_CBF(v) against the band's controls, then AI(v) = [z(v) − z(v̄)]/[z(v) + z(v̄)]
+(the reverse of the pipeline's order, which takes the AI of CBF and then z-scores it). Section 14 had already scored the
+difference z(v) − z(v̄) (`zdiff_*`). The ratio form was new. Added to `scripts/audit/ai_definitions.py` as `zratio_raw/_gm` (literal) and
+`zabs_raw/_gm` = (z − z̄)/(|z| + |z̄|) (sign-safe repair, bounded ±1). Every form is z-scored again against the leave-one-out controls and scored
+identically (both cohorts re-run 2026-12-09 on the BBR features; earlier rows reproduce exactly; `summary.csv` now keeps the other cohort's rows when one
+cohort is re-run, which had dropped the in-house rows on 2026-11-19).
+
+| Form | Chalfont regional temporal / all-37 (sign of 93) | Chalfont voxel 8 mm temporal / all | In-house regional temporal / all-37 (of 13) |
+|---|---|---|---|
+| AI of CBF, then z (pipeline) | 60 / 61 (calibrated 12/14, 11/13) | 60 / 57 | 8 / 8 |
+| z_L − z_R, then z | 61 / 63 | 55 / 56 | 9 / 8 |
+| (z_L − z_R)/(z_L + z_R) literal | **46 / 45** (below the majority baseline 50) | 54 / 54 | 5 / 6 |
+| same on CBF/GM mean | 48 / 51 | **38 / 39** | 7 / 7 |
+| (z_L − z_R)/(\|z_L\| + \|z_R\|) | 60 / 60, but 1 and 3 calibrated calls | 52 / 58 | 9 / 8 |
+
+Detection AUC 0.43–0.59 for every z-first form (in-house 0.39–0.72 at n = 13); best balanced point ≤ 0.46. **The literal ratio is not a valid
+asymmetry index:** z is centred on 0 in controls, so z + z̄ crosses zero; where both sides are below the control mean the denominator is negative and the
+sign inverts (left lower reads as left higher). Its sign disagrees with z_L − z_R in 43–59 % of patients and of controls alike (a coin toss), and at
+0.8 mm the denominator is below 0.25 in 12–13 % and negative in 53–55 % of control voxel pairs. The sign-safe form keeps the sign of the difference but
+divides away its magnitude (±1 whenever one side is near 0), so its controls fill the scale and calibration calls almost nobody.
+
+**Native 0.8-mm noise budget of the z-first difference** (`python scripts/audit/voxel_noise_budget.py zfirst` →
+`ez_analysis_mdt/audit/ai_definitions/zfirst_noise_budget_FM_40_59.csv`; 60 controls, leave-one-out z, each pair once): CV of CBF 0.45 (temporal 0.54),
+correlation of z(v) with z(v̄) across controls 0.28, control SD of z_L − z_R 1.26 (≈ √(2(1 − ρ)) = 1.20). One side with a fraction f less flow moves the
+difference by f/CV, so a second-level z of 4 needs f = 4·SD·CV: **GM 227 %, hippocampus 226 %, temporal cortex 288 %**, against 230 / 221 / 278 % for the
+pipeline's AI-then-z (§3.1). z = 2 still needs 113–144 %. Dividing by the control σ before or after the difference changes the units, not the
+signal-to-noise: at the voxel level the order of the operations cannot rescue a 10–20 % interictal asymmetry, which is why §5 aggregates (8-mm smoothing,
+ROI means) instead. Verdict: z first then the difference = equivalent to the current method (kept as `zdiff`); the ratio form of z = worse than chance on
+the external cohort, do not use. Test `test_z_first_asymmetry_forms`.
+
+### 19.1 The repaired z-first index, adopted as the principal regional statistic (2026-12-09)
+
+Request: get the best out of the z-first forms, fix what fails, re-run and list the results. The failure of the literal ratio is the denominator, so the
+repair keeps the proposal's order (z against the controls first, asymmetry second) and replaces the denominator by one that cannot change sign: each
+side's z is converted to a control percentile P = Φ(z), 0 < P < 1.
+
+    z_s,i = (CBF_s,i − μ_s,i)/σ_s,i  (s = L, R; region pair i; same-cohort controls, leave-one-out for a control)
+    AI_z,i = (P_L,i − P_R,i)/(P_L,i + P_R,i),  P = Φ(z)
+    z̄_AIz = mean over the 37 pairs of (AI_z,i − μ_AIz,i)/σ_AIz,i        negative = left lower = predict left
+
+Code: `scripts/v2/analyze_v2.py` (`side_vector`, `z_first_index`, statistics `Z_mesial/Z_temporal/Z_all37` beside the LI-first `R_*`),
+`scripts/audit/ai_definitions.py` (`zphi_raw/_gm`, `selection()`, `paired()`), `scripts/v2/multimetric_comparison.py`, `scripts/audit/volume_ai_chalfont.py
+--stat Z_all37`, `interactive_viewer.py` (methods `zfirst`, `zfirst_cal`, `zfirst_flow`, `sequential_zfirst`; option 22 prints the index).
+
+**All variants, external cohort (93 unilateral, majority side 50/93 = 0.54; 66 leave-one-out controls) and in-house (13, majority 8/13):**
+
+| Form (regional unless stated) | External sign | Bal. acc. | Calibrated calls (correct/made) | In-house sign |
+|---|---|---|---|---|
+| LI of CBF, then z; temporal mean (earlier principal) | 60/93 | 0.64 | 12/14 | 8/13 |
+| LI of CBF, then z; all 37 | 61/93 | 0.65 | 11/13 | 8/13 |
+| z first, z_L − z_R; temporal / all 37 | 61 / 63 | 0.65 / 0.68 | 7/9 / 9/12 | 9 / 8 |
+| z first, literal ratio; temporal / all 37 | 46 / 45 | 0.48 / 0.48 (below baseline) | 5/7 / 6/9 | 5 / 6 |
+| z first, \|z\| ratio; temporal / all 37 | 60 / 60 | 0.64 | 1/1 / 3/3 | 9 / 8 |
+| **z first, percentile ratio; all 37 (adopted)** | **65/93** | **0.70** | **12/14** | **9/13** |
+| same; temporal / mesial | 58 / 59 | 0.62 / 0.63 | 9/11 / 7/11 | 8 / 8 |
+| same, plain Flow map | 64/93 | 0.68 | 6/7 | n/a |
+| Volume call where calibrated, else z-first sign | 67/93 | 0.72 | 31/39 | n/a |
+| Volume call, else Flow LI-first sign (earlier best) | 67/93 | 0.72 | 32/39 | n/a |
+| Two-feature logistic volume + z-first, LOO (TC / Flow) | 63 / 66 | 0.68 / 0.72 | 22/29 / 21/26 | n/a |
+| Voxel 8-mm mass, all z-first forms and thresholds | 34–63/93 | ≤ 0.67 | — | 4–9 |
+
+Adopted form in detail: AUC 0.71 (0.60–0.81), Wilson 60–78 %, exact p = 0.001 against the baseline, per side 28/43 left and 37/50 right, LR⁺ 2.3,
+κ 0.39; MRI-negative 32/47 (p = 0.009), lesional 33/46, temporal 37/49, frontal 13/21, resected 10/12, HS 18/25. Calibrated (|z̄| ≥ 1.18, observed control
+FP 0.06): 14 calls, 12 correct (LR⁺ 6.1, κ 0.71; wrong D019, a hyperperfused FCD, and N019); detection AUC 0.57 (0.48–0.65), best balanced point 0.45, so
+the sensitivity/specificity ceiling of §13 stands. In-house 9/13 (0.68), one calibrated call (P027, wrong). Wrong calls inside the control range 26/28;
+accuracy beyond the range 12/14, inside 53/79. Bilateral/unclear patients: calibrated z-first calls none in-house (LI-first: P020), N027 externally.
+
+**How much of the gain is real.** Paired on the same 93 patients: against LI-first temporal 11 gained / 6 lost (McNemar p = 0.33), against LI-first
+all-37 7 / 3 (p = 0.34), against the z difference 4 / 2 (p = 0.69). Split-half selection over the 132 variants (definition × scale × set), 200 splits:
+the variant chosen on one half scores 0.60 (0.47–0.72) on the other, against 0.59 for the asymmetry-first family; the percentile ratio is the pick in
+30 % of splits. The calibrated calls (12/14) and the sequential rule (67/93) do not change. Reading: the percentile ratio is the best single perfusion
+statistic numerically and is internally consistent (higher AUC, MRI-negative patients, both sides called), but its advantage is within the selection
+margin; it is reported as post hoc and in-sample, with the LI-first statistic beside it. The pre-specified voxel rule (49/93) stays the pre-specified result.
+
+Deliverables: manuscript Eq. 4 (`eq:aiz`), Table S10 (`tab:formulas`: every statistic with its formula and decision rule), `tab:enhanced`,
+`sec:indexform` (Table S19, Figs S7 `figS_zfirst_forms` and S8 `figS_zfirst_steps`), league / cross-cohort / misdetected / label-sensitivity tables;
+deck slides 6–10 (notation, Formulas 1/4–4/4), 22–23 (index form), 46–47 (result, step by step), 63, 65–67, 71, 77, 83 (114-slide numbering).
+Tests `test_z_first_asymmetry_forms`, `test_z_first_index_is_the_principal_regional_statistic`, `test_regional_normative_equals_v2_table`.
+
+### 19.2 Formulas in the method tables and the second audit of the deliverables (2026-12-09)
+
+Every method table now carries the formula of what was computed, taken from the code: main Table 2 (nine aggregation scores, `05_roi_discrimination.py`),
+main Table 3 (voxel-wise rules: `scripts/clinical_stratified_analysis.py::predict`, `02_compute_zai.py::_classify_direction`,
+`06_clinical_interpretation.py::_compute_confidence`), main Table 4 caption (metrics, `scripts/v2/multimetric_comparison.py::metrics`), Table S3 (retention
+rule of M1–M13, `src/thresholding.py`), Table S10 (implementation notes), Table S22 (statistic and call of every model); deck slides 7–10.
+
+A read-only audit of both deliverables against the outputs found secondary values that were stale or over-general; all corrected:
+
+| Item | Was | Is (source) |
+|---|---|---|
+| Patients right in at most one method | 13 of 93 | 12 (`misdetected/chalfont/cases.csv`, `n_right <= 1`) |
+| Agreement of calls inside the control range | 56–65 % | 56–67 % (z-first 53/79, Flow 58/86) |
+| Selection optimism "bounds the z-first estimate" | 0–6 patients | 0–6 applies to the LI-first candidates of the nested leave-one-out; z-first: split-half 0.60 against 0.70 in-sample |
+| Direct z ratio, regional | 45–46/93 | 45–46/93 temporal and all-37; mesial 51/93 |
+| AI against LI, largest difference in z | 4e-13 voxel | 3e-12 (in-house 2.1e-12, Chalfont 3.3e-13, Flow 3.8e-13) |
+| Calibrated regional precision between cohorts | Fisher p = 0.05 | 0.05 for LI-first (12/14 vs 0/2), 0.20 for z-first (12/14 vs 0/1) |
+| Sequential rule, bootstrap CI | 0.62–0.81 | 0.63–0.81 (`v2/cross_cohort/methods.csv`) |
+| Sequential rule, left-versus-right AUC | 0.78 (0.69–0.87), not reproducible | 0.77 (0.67–0.86) Flow LI-first, 0.76 (0.66–0.85) z-first; now written by `volume_ai_chalfont.py` (`lateralization_auc`: selected statistic / its control threshold) |
+| Fig. 5 | LI-first curves only; thesis marker hard-coded (26 of 36 calls, 35 % of controls) | z-first curve added (`sens_spec_operating_points.py` scores `Z_all37`: detection AUC 0.57 external, 0.53 in-house; sensitivity 0.19 at specificity 0.80); marker read from the outputs (29 right, 11 wrong, 32 % of controls) |
+| In-house range of always-calling methods | 7–9 of 13 | 6–9 (analysis 3: 6) |
+
+An independent read-only audit of the new formula columns against the code then found that the supplement's thresholding definitions (written earlier) did not
+match `src/thresholding.py`; text and Table S3 now follow the code:
+
+| Method | Manuscript said | Code (`src/thresholding.py`) |
+|---|---|---|
+| M1, M5 | threshold on zAI | zAI re-standardized across the analysis mask (`AsymData.zscore`) |
+| M2 | clusters >= 50 voxels | `M2_MIN_CLUSTER = 10` |
+| M3, M4 | two-tailed Gaussian p | p = 2 SF(abs(z) / sigma0), sigma0 = sqrt(pi/2) x mean of the lower half of abs(z), within Q |
+| M6 | primary p = 0.001, GRF cluster alpha 0.05 | clusters at the 85th percentile within Q, extent >= k_min from the estimated smoothness (alpha 0.05, 10-2000 voxels); `M6_VOXEL_PTHRESH` unused |
+| M7 | size above the 95th percentile | size >= that percentile; values permuted across voxels |
+| M8, M12 | two-component mixture, Bayes boundary | three components, posterior of the highest-mean component > 0.5, clusters >= 10 |
+| M11 | M5 within Q | TFCE of abs(zAI) (not re-standardized) within Q, step max/200 |
+| Q | inside the control coverage mask | CBF of the voxel and of its mirror > 10 % of the patient's median brain CBF |
+
+Other corrections from the same audit: primary-rule grades as coded (ratio strictly > 3 for strong; weak >= 1.05 or extratemporal only, the latter unilateral or
+>= 2x; otherwise bilateral); the superscripts of the rule tables count patients with no retained cluster pair, and patients within the 5 % band (in-house at most
+2, external at most 7 per cell) are counted as incorrect; league table: the cluster-size null's always-call column is the cluster call, else the sign of the
+LI-first temporal statistic (60/93; in-house 9/13), and the analysis-3 calibrated cell is the temporal mean-z rule (13 called, 10 correct; the hypo-volume rule
+7 / 6); CV-ratio AUC interval 0.28-0.95 (stratified bootstrap now written by `scripts/per_index_discrimination.py`); the constant "always majority" call has
+AUC 0.50 (`scripts/v2/multimetric_comparison.py`). Symbols made unique: W_s = cluster volume per side, V_s = hippocampal volume, T / T_m = the 11 temporal /
+4 mesial pairs of Pipeline A (the post hoc estimators use 10 and 2), LI_M = z-mass index.
+
+
+### 19.3 The z-first form per voxel (2026-12-09)
+
+The overview diagram (manuscript Fig. 1, box B) now also writes the z-first order for the voxel-wise pipeline:
+z(v) = [CBF(v) − μ(v)]/σ(v), P(v) = Φ(z(v)), AI_z(v) = [P(v) − P(v̄)]/[P(v) + P(v̄)], then z against the controls' AI_z(v).
+This is the `zphi_raw` voxel definition already scored in `scripts/audit/ai_definitions.py` (8-mm maps on the 2.4-mm mirror grid, hypoperfused
+z-mass at |z| ≥ 2 in the 37-pair scope, leave-one-out controls); no new analysis was run, the paired comparison was added to `paired.csv`.
+
+| Cohort | z first per voxel | asymmetry first per voxel | gained / lost | exact McNemar p | calibrated calls (z first) |
+|---|---|---|---|---|---|
+| External, TC flow (93) | 59 (0.63) | 57 (0.61) | 4 / 2 | 0.69 | 1 made, 1 correct (control FP 0.08) |
+| External, plain Flow (93) | 57 (0.61) | 58 (0.62) | 2 / 3 | 1.00 | 1 made, 1 correct |
+| In-house (13) | 9 (0.64) | 8 (0.58) | 1 / 0 | 1.00 | 1 made, 1 correct |
+
+Reading: at the voxel scale the order of the two operations makes no detectable difference, in agreement with the native-resolution noise budget
+of §19 (z = 4 needs 227 % z first vs 230 % asymmetry first). The diagram therefore labels the form as the 8-mm variant; the production cluster rule
+(`02_compute_zai.py`, `06_clinical_interpretation.py`) is unchanged and still uses the asymmetry-first z_AI. The direct ratio
+[z(v) − z(v̄)]/[z(v) + z(v̄)] is not drawn: its denominator is negative in 53–55 % of control voxel pairs.

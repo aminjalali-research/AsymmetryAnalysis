@@ -41,6 +41,9 @@ for d in inhouse chalfont; do
   python scripts/v2/analyze_v2.py --dataset $d
   python scripts/v2/multimetric_comparison.py --dataset $d
 done
+python scripts/v2/multimetric_comparison.py --cross          # every method on both cohorts
+python scripts/audit/ai_definitions.py --dataset both        # index forms; z first per region and per voxel
+python scripts/audit/volume_ai_chalfont.py --stat Z_all37    # hippocampal volume first, then the z-first index
 ```
 
 ## Figures and tests
@@ -63,10 +66,13 @@ python -m pytest -q tests
 ## What to check
 
 - `results_zscore/clinical/cohort_concordance.csv`: 7/13 agree at the clinical tier (balanced accuracy 0.55).
-- `ez_analysis_mdt/v2/chalfont/summary.csv`: `R_temporal_sign` 61/93; `R_temporal` calibrated 13 called, 12 correct.
-- `external_chalfont/results_zscore/lateralization/eval_primary_endpoint.txt`: 58/93, balanced accuracy 0.63; controls strong/moderate 37/66.
+- `ez_analysis_mdt/v2/chalfont/summary.csv`: `Z_all37_sign` (z-first index) 65/93, `Z_all37` calibrated 14 called, 12 correct; `R_temporal_sign` (LI-first) 60/93, `R_temporal` calibrated 14 called, 12 correct.
+- `external_chalfont/results_zscore/lateralization/eval_primary_endpoint.txt`: 49/93, balanced accuracy 0.53 (majority side 50/93); controls strong/moderate 44/66.
+- `ez_analysis_mdt/audit/ai_definitions/paired.csv`: z-first index against the LI-first statistics (11 gained / 6 lost against the temporal one) and, per voxel on the 8-mm maps, 59/93 against 57/93.
+
+These are the values after the ASL-to-T1 step of the external cohort was re-estimated with boundary-based registration (2026-11-18); the earlier matrices gave 58/93 for the rule and 61/93 for the LI-first statistic.
 
 ## Read next
 
 - [`01-overview.md`](01-overview.md), [`03-compute-zai.md`](03-compute-zai.md), [`09-clinical-interpretation.md`](09-clinical-interpretation.md)
-- `docs/audit/METHODS_AUDIT_2026-10-20.md` for why the voxel-wise method fails and what the v2 estimators change
+- `docs/audit/METHODS_AUDIT_2026-10-20.md` for why the voxel-wise method fails and what the control-referenced regional estimators change

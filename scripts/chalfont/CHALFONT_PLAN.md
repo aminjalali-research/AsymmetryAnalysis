@@ -78,3 +78,19 @@ the primary endpoint only.
 | Sensitivity grid | no variant above 60/93 (temporal polarity flip, research tier, 0.64) |
 
 Post hoc enhanced estimators (same cohort, `scripts/v2/`): regional temporal z 61/93 (0.65, AUC 0.69), calibrated calls 12/13 at 6 % control FP; smoothed z-mass 59/93, 8/8 calibrated; antisymmetric classifier 55–59/93 (no gain). Audit findings 3, 4, 6 and 9–12 remain open; see `docs/audit/METHODS_AUDIT_2026-10-20.md`.
+
+## Update (2026-11-18, extended 2026-12-09): results on the re-estimated ASL-to-T1 step
+
+The rigid ASL-to-T1 fit of step 1 was re-estimated with a whole-head initialization and boundary-based registration (audit sections 14–15) and the
+whole chain was re-run. The plan and the endpoint definitions above are unchanged; the table above is kept as first obtained.
+
+| Endpoint | Result on the current matrices |
+|---|---|
+| Primary: production rule, clinical tier, 93 unilateral (43 L / 50 R) | 49/93 agree (53 %, Wilson 43–63 %); balanced accuracy 0.53; majority side 50/93 (0.54) |
+| Call strength | strong 18/21, moderate 18/39, weak 13/28, bilateral 0/5 |
+| Secondary 1: in-house-selected direction-aware majority | 49/93 (0.53): did not replicate |
+| Secondary 2: strong/moderate call in leave-one-out controls | 44/66 (67 %, 55–77 %); any lateralizing call 94 % |
+
+Post hoc estimators on the current matrices: control-referenced regional index, z first, 65/93 (0.70, AUC 0.71), calibrated calls 12/14; LI-first
+regional temporal z 60/93 (0.64, AUC 0.68), 12/14; smoothed z-mass 57/93 (0.61), 7/8; hippocampal volume first, then the regional index, 67/93 (0.72).
+All post hoc statistics were selected on these 93 patients (`docs/audit/METHODS_AUDIT_2026-10-20.md`, sections 15 and 19).

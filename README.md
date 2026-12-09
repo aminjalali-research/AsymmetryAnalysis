@@ -37,7 +37,7 @@
 
 AsymmetryAnalysis quantifies left-right perfusion asymmetry from ASL MRI and compares it with a healthy normative cohort, to support lateralization of the epileptogenic zone (EZ) in presurgical evaluation. It is a research tool. Its output is one input to multidisciplinary-team (MDT) review and must not be used alone to choose the side of surgery.
 
-It is the companion code for the manuscript *Normative voxel-wise arterial spin labeling asymmetry for lateralizing the epileptogenic zone in drug-resistant focal epilepsy* (in preparation). The manuscript itself is not part of this repository.
+It is the companion code for the manuscript *Normative regional and voxel-wise arterial spin labeling asymmetry for lateralizing the epileptogenic zone in drug-resistant focal epilepsy* (in preparation). The manuscript itself is not part of this repository.
 
 ## Main findings on the development cohort
 
@@ -58,10 +58,13 @@ In this cohort no rule lateralized better than chance once the left-sided majori
 
 | Analysis | Result |
 |---|---|
-| Pre-specified voxel-wise rule, clinical tier | 58/93 unilateral patients (balanced accuracy 0.63; majority baseline 0.54), but 56% of healthy controls scored leave-one-out receive a strong or moderate call |
-| Regional normative temporal statistic (v2) | 61/93 by sign (0.65; AUC 0.69); calibrated to a 5% control false-positive rate: 13 calls, 12 correct |
-| Smoothed voxel-wise z-mass (v2) | 59/93 by sign (0.63); 8 calibrated calls, 8 correct |
-| Antisymmetric multivariate classifier (exploratory) | 55–59/93 under nested leave-one-out: no gain over the fixed regional statistic |
+| Pre-specified voxel-wise rule, clinical tier | 49/93 unilateral patients (balanced accuracy 0.53; majority side 50/93), and 67% of healthy controls scored leave-one-out receive a strong or moderate call |
+| Control-referenced regional index, z first (v2, post hoc) | 65/93 by sign (0.70; AUC 0.71); calibrated to a 5% control false-positive rate: 14 calls, 12 correct |
+| Regional LI-first temporal statistic (v2) | 60/93 by sign (0.64; AUC 0.68); 14 calibrated calls, 12 correct |
+| Smoothed voxel-wise z-mass (v2) | 57/93 by sign (0.61); 8 calibrated calls, 7 correct |
+| Hippocampal volume asymmetry first, regional index otherwise (post hoc) | 67/93 (0.72) |
+
+The regional index and the sequential rule were chosen on these 93 patients; they are in-sample estimates.
 
 ## Two analysis pipelines
 
@@ -71,6 +74,31 @@ In this cohort no rule lateralized better than chance once the left-sided majori
 | **Statistic** | 15 asymmetry indices, 9 aggregation methods | Asymmetry z-score (zAI) against age-band controls |
 | **Output** | One lateralization score per patient | Thresholded zAI maps, cluster reports, patient report |
 | **Direction** | Direction-blind | Each cluster classed hypo- or hyperperfused |
+
+### Control-referenced regional index (z first, post hoc)
+
+The two pipelines above compare the two sides first. The regional index of `scripts/v2/analyze_v2.py` (`z_first_index`) reverses the order: each side is referenced to the controls, and the sides are compared afterwards.
+
+```
+z_s,i   = (CBF_s,i - mu_s,i) / sigma_s,i           each side s in {L, R} of region pair i against the controls
+P_s,i   = Phi(z_s,i)                               control percentile (standard normal distribution function)
+AI_z,i  = (P_L,i - P_R,i) / (P_L,i + P_R,i)        then the two sides
+z_AIz   = mean over the 37 pairs of (AI_z,i - mu_AIz,i) / sigma_AIz,i     z against the controls' own AI_z
+side    = left if z_AIz < 0, right otherwise; calibrated call only if |z_AIz| >= 95th percentile of leave-one-out controls
+```
+
+The direct ratio (z_L - z_R) / (z_L + z_R) is not used: its denominator changes sign when both sides lie below the control mean, which inverts the index; the percentile keeps it positive.
+
+The same order was also applied per voxel `v` and its mirror `v~` on the 8-mm smoothed maps (`scripts/audit/ai_definitions.py`, definition `zphi_raw`):
+
+```
+z(v)     = (CBF(v) - mu(v)) / sigma(v)              each voxel against the controls
+P(v)     = Phi(z(v))
+AI_z(v)  = (P(v) - P(v~)) / (P(v) + P(v~))          then the voxel and its mirror
+z_AIz(v) = (AI_z(v) - mu_AIz(v)) / sigma_AIz(v)     z against the controls' own AI_z; hypoperfused z-mass per hemisphere as for zAI
+```
+
+At the voxel scale the order makes no detectable difference: 59/93 (balanced accuracy 0.63) against 57/93 (0.61) for the asymmetry-first map on the external cohort (4 patients gained, 2 lost, exact McNemar p = 0.69), 9 against 8 of 13 in-house; the production voxel-wise pipeline (`02_compute_zai.py`) keeps the asymmetry-first zAI.
 
 ## Symmetric-template registration
 
@@ -207,12 +235,20 @@ Added after the primary analysis and applied identically to both cohorts (`scrip
 ```bash
 python scripts/v2/prep_subject_features.py --dataset inhouse    # ROI means + 8-mm smoothed maps on a mirror-symmetric 2.4-mm grid
 python scripts/v2/prep_subject_features.py --dataset chalfont
-python scripts/v2/analyze_v2.py --dataset chalfont               # regional z_LI, smoothed z-mass, leave-one-out calibration
+python scripts/v2/analyze_v2.py --dataset chalfont               # z-first index (Z_*), LI-first z (R_*), smoothed z-mass, leave-one-out calibration
 python scripts/v2/multimetric_comparison.py --dataset chalfont   # all metrics, Pareto front
+python scripts/v2/multimetric_comparison.py --cross              # every method on both cohorts, baseline tests
+python scripts/audit/ai_definitions.py --dataset both            # index forms and order of operations, regional and per voxel
+python scripts/audit/volume_ai_chalfont.py --stat Z_all37        # hippocampal volume first, then the z-first index (sequential rule)
 python scripts/v2/advanced_lateralization.py --dataset chalfont  # exploratory covariate model + antisymmetric classifier
 ```
 
-The regional statistic is the mean, over ten temporal pairs, of the z-score of the laterality index against the controls of the same cohort; negative means the left side is lower. A call is made only when the statistic exceeds the 95th percentile of the leave-one-out controls, so the false-positive rate is known before any patient is read.
+Two regional statistics are computed, both against the controls of the same cohort and both negative when the left side is lower:
+
+- **z-first index** (`Z_all37`, principal): each side of a region pair is z-scored against the controls, the two control percentiles are compared, and the result is z-scored against the controls' own index and averaged over the 37 pairs (formulas [above](#control-referenced-regional-index-z-first-post-hoc)).
+- **LI-first statistic** (`R_temporal`, `R_mesial`, `R_all37`): the laterality index is taken first and then z-scored against the controls; mean over ten temporal, two mesial or all 37 pairs. It is always reported beside the z-first index.
+
+A calibrated call is made only when the statistic exceeds the 95th percentile of the leave-one-out controls, so the false-positive rate is known before any patient is read. The z-first index was selected on the external cohort (post hoc): its gain over the LI-first statistic is 5 of 93 patients (exact McNemar p = 0.33) and a form chosen on half the patients reaches a balanced accuracy of 0.60 in the other half.
 
 ## Methods audit
 
@@ -325,7 +361,7 @@ The clinical tier matches the z > 4 operating point reported for symmetrized FDG
 
 ```bibtex
 @unpublished{jalali2026asl,
-  title   = {Normative voxel-wise arterial spin labeling asymmetry for lateralizing
+  title   = {Normative regional and voxel-wise arterial spin labeling asymmetry for lateralizing
              the epileptogenic zone in drug-resistant focal epilepsy},
   author  = {Jalali, Amin and Rai, Aikam and Suppa Modrusan, Matthew and Mullett, Ada and
              Levy, Ron and Boisse Lomax, Lysa and Shukla, Garima and Winston, Gavin P.},

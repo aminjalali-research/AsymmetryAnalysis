@@ -65,3 +65,13 @@ because the zAI map is antisymmetric and every finding appears in both hemispher
   6% control FP. Smoothed voxel z-mass: 59/93, 8/8 calibrated calls. Mesial-only statistic dominated on every
   metric. Multivariate antisymmetric classifier: 55-59/93, no gain.
 - Source: external_chalfont/results_zscore/lateralization/eval_*.csv, ez_analysis_mdt/v2/<dataset>/.
+
+## Current external numbers (2026-11-18 re-estimation of the ASL-to-T1 step; z-first index added 2026-12-09)
+- The block above is as first obtained (2026-10-20). After the boundary-based re-estimation of step 1 and the re-run of the chain:
+  primary rule 49/93 (balanced accuracy 0.53, majority side 50/93); strong calls 18/21; leave-one-out controls receive a
+  strong/moderate call in 44/66 (67%).
+- Control-referenced regional index, z first (scripts/v2/analyze_v2.py, Z_all37): 65/93 by sign (0.70, AUC 0.71), calibrated calls
+  12/14 at 6% control FP. LI-first temporal statistic: 60/93 (0.64, AUC 0.68), 12/14. Smoothed voxel z-mass: 57/93, 7/8.
+  Hippocampal volume first, then the regional index: 67/93 (0.72). All post hoc, selected on these patients.
+- The z-first order per voxel (8-mm maps, scripts/audit/ai_definitions.py): 59/93 against 57/93 asymmetry first (McNemar p = 0.69);
+  the production maps of 02_compute_zai.py remain asymmetry first.

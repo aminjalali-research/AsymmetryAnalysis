@@ -40,7 +40,7 @@ whether it lateralizes the epileptogenic zone (EZ) and whether each abnormality 
     in-house 1–2/13): the largest abnormality lands frontal. Deviations from the note: Chalfont uses a fixed template atlas (no FreeSurfer);
     the symmetric template is study-specific, not MNI-sym.
 - **Manuscript (private, `manuscript/`, gitignored):** targets *Clinical Neurophysiology* (prototype:
-  Scarabello et al. 2026, Clin Neurophysiol 191:2112368). Title: "Normative voxel-wise arterial spin
+  Scarabello et al. 2026, Clin Neurophysiol 191:2112368). Title (changed 2026-12-09, user decision): "Normative regional and voxel-wise arterial spin
   labeling asymmetry for lateralizing the epileptogenic zone in drug-resistant focal epilepsy". Synced to
   Overleaf project 67201298ee1769ba89e90bad (upload via the file-tree Upload dialog; check the editor
   content hash after upload). Build: `conda run -n tex tectonic manuscript/Manuscript_Complete.tex`
@@ -264,6 +264,102 @@ whether it lateralizes the epileptogenic zone (EZ) and whether each abnormality 
   70 - 3 ASL QC - 1 duplicate C025; Chalfont voxel SD 30 % not 55-70 %; in-house largest-cluster temporal 2/13) + 30 wording edits.
   Not changed (judged consistent): the Discussion's "boundaries and noise" explains where the LARGEST cluster lands; the region atlas's
   insula/orbitofrontal network finding is about the ipsilateral EXCESS.
+- **z first, then the asymmetry index (2026-12-09, deck slide 6 proposal z(v) = CBF z vs controls, AI = [z(v) - z(v~)]/[z(v) + z(v~)]):**
+  `scripts/audit/ai_definitions.py` adds `zratio_raw/_gm` (literal) and `zabs_raw/_gm` ((z_L - z_R)/(|z_L| + |z_R|)) next to the existing `zdiff`
+  (z_L - z_R, audit s.14); both cohorts re-run (earlier rows reproduce; `summary.csv` now keeps the other cohort's rows). Literal ratio: Chalfont
+  regional 45-51/93 (below the majority 50), voxel 8 mm on CBF/GM 38-39/93, in-house 4-7/13; its sign disagrees with z_L - z_R in 43-59 % of
+  patients and controls (z + z~ < 0 inverts it) -> not a valid index. z difference = the current method (61/63 vs 60/61). Native 0.8 mm
+  (`voxel_noise_budget.py zfirst`, FM_40_59): control SD of z_L - z_R 1.26, z = 4 needs 227 % (GM) / 226 % (hippocampus) / 288 % (temporal) vs
+  230 / 221 / 278 % for AI-then-z: the order of z-scoring does not change the noise budget. Audit s.19; test `test_z_first_asymmetry_forms`.
+- **Z-first regional index = principal regional statistic (2026-12-09, user goals: fix the z-first proposal, make it the main technique in the
+  manuscript and deck, clean formulas in the tables):** the literal ratio fails because z_L + z_R changes sign; the repair keeps the order (z of each
+  side against the controls first) and uses control percentiles: `AI_z = (P_L - P_R)/(P_L + P_R)`, `P = Phi(z)`, then z against the controls' AI_z and
+  the mean over the 37 pairs (`Z_all37`, manuscript symbol z-bar_AIz, Eq. 4 `eq:aiz`). Code: `scripts/v2/analyze_v2.py` (`side_vector`,
+  `z_first_index`, `Z_*` beside the LI-first `R_*`), `scripts/audit/ai_definitions.py` (`zphi_*`, `selection()`, `paired()`),
+  `scripts/audit/volume_ai_chalfont.py --stat Z_all37`, viewer methods `zfirst / zfirst_cal / zfirst_flow / sequential_zfirst` and option 22
+  (`z_first_statistic()`). **Results:** external 65/93 (bal. acc. 0.70, AUC 0.71 (0.60-0.81), p = 0.001; L 28/43, R 37/50; MRI-negative 32/47),
+  calibrated 12/14 (threshold 1.18; wrong D019, N019), Flow 64/93 (6/7), in-house 9/13 (calibrated 0/1); sequential volume -> z-first 67/93 (0.72),
+  the same as volume -> Flow LI-first. vs LI-first temporal (60/93, 0.64, 12/14): 11 gained / 6 lost, McNemar p = 0.33; split-half selection among
+  132 variants 0.60 held out (0.59 asymmetry-first) -> **post hoc, in-sample, gain within the selection margin; always report the LI-first statistic
+  beside it and keep the pre-specified voxel rule (49/93) as the pre-specified result.** Literal ratio 45-46/93, |z| ratio 60/93 with <= 3 calibrated
+  calls, z difference 61-63/93 (audit s.19.1 lists every variant). Manuscript: abstract/highlight, Methods `sec:enhanced` (i), Results, `tab:enhanced`
+  rows, Fig. 4 (`fig4_enhanced(stat="Z_all37")`), Discussion/Limitations/Conclusions; supplement **Table S10 `tab:formulas` = every statistic with its
+  formula and decision rule**, `sec:indexform` rewritten (Table S19, Figs S7 `figS_zfirst_forms`, S8 `figS_zfirst_steps`), league (S22), cross-cohort
+  (S24, Fig. S9; seven methods above baseline, all external), misdetected and label-sensitivity tables (z-first 65 -> 66; its calibrated calls
+  unchanged because D062 is not called). Supplementary numbering moved (+1 table from S10 on, cross-cohort figure S9): 49 pages, main text ~4,990 words (5,274 by the scratchpad counter), abstract 250.
+  Deck **112 slides** (114 after the formula-table entry below): 6 notation (five formulas), new 7-8 "Formulas (1/2): the four planned analyses" / "(2/2): the post hoc estimators" (formula
+  images, side call, agreement), 20-21 "Index form (1/2), (2/2)" (was one slide "The 200 is cosmetic..."), 44 "A z-first regional index does better",
+  45 "The z-first regional index, step by step", updates on 9, 46-47, 56, 58, 60, 61 (league), 63-65, 67-69, 75, 81; later slides +3 (viewer tour
+  82-112). Builder = session scratchpad `deck/{lib,build,part2}.py` (python-pptx, anchors on titles; formulas as matplotlib mathtext PNGs).
+  Bilateral/unclear after the re-run: in-house 15 of 16 statistics inside the control range (unilateral 47 of 52), external 45 of 48; calibrated
+  z-first calls N027 only. Tests `test_z_first_index_is_the_principal_regional_statistic`, `test_z_first_asymmetry_forms`,
+  `test_regional_normative_equals_v2_table`, `test_bilateral_unclear_kept_apart`; 109 pass.
+- **Formulas in the method tables + second deliverables audit (2026-12-09, user goal: clean formulas in the tables of the manuscript and the deck):**
+  manuscript main Table 2 `tab:pipelineA` (now `table*`) has a Definition column for the nine aggregation scores (T = 11 temporal pairs, M = 4 mesial pairs of
+  Pipeline A; the v2 estimators use T = 10, mesial = 2, stated where used); main Table 3 `tab:rules` (`table*`) defines every voxel-wise rule (V_s = sum of
+  retained pair sizes per side, call at 1.05x, e(c) per rule, primary-rule grades); main Table 4 `tab:enhanced` caption gives the metric formulas (PPV, balanced
+  accuracy, LR+, kappa) and symbols in the row labels; Table S3 `tab:thresholding_compare` has a Retention-rule column (M1-M13); Table S10 `tab:formulas` caption
+  states the leave-one-out reference, the observed 4/66 call rate and the valid-pair mean; Table S22 `tab:league` has a "Statistic and call" column. Main tables:
+  1 patients, 2 pipelineA, 3 rules, 4 enhanced, 5 reading. Deck **114 slides**: 7-10 = "Formulas (1/4)-(4/4)" (planned analyses, post hoc estimators, nine
+  aggregation scores, voxel-wise rules + metrics); everything after slide 8 moved by +2 (Index form 22-23, Pipeline A 37, z-first 46-47, sens/spec 60, league 63,
+  Methods by cohort 64-66, conclusions 83, viewer tour 84-114). Audit fixes applied to both: 12 (not 13) patients right in at most one method; inside-range
+  agreement 56-67 %; selection optimism 0-6 patients applies to the LI-first candidates only (z-first: split-half 0.60); direct z ratio 45-46/93 for temporal /
+  all-37 (mesial 51); AI vs LI max |dz| 3e-12 voxel; calibrated regional precision Fisher p = 0.05 (LI-first, 12/14 vs 0/2) and 0.20 (z-first, 12/14 vs 0/1);
+  sequential CI 0.63-0.81; Fig. 5 (`fig5_sens_spec`) now plots the z-first index and reads the thesis-rule marker from the outputs (29 right / 11 wrong of 93,
+  32 % of controls; was hard-coded 26/36, 35 %); `sens_spec_operating_points.py` scores `Z_all37` (detection AUC 0.57 external, 0.53 in-house; sens 0.19 at spec
+  0.80); `volume_ai_chalfont.py` writes `lateralization_auc` for the sequential rule (statistic / its control threshold: 0.77 (0.67-0.86) Flow LI-first,
+  0.76 (0.66-0.85) z-first; the earlier 0.78 was not reproducible). Manuscript 51 pages, 5,276 on the scratchpad counter (~4,992 words), abstract 249. User decisions 2026-12-09: the 55-70 % control SD
+  is not quoted in the abstract or the highlights (it stays in Results and the noise-budget table); the three highlights state the methods (four normative analyses in two cohorts scored
+  against control false-positive rates, the z-first index, its agreement in MRI-negative patients, 32 of 47), each <= 130 characters; the abstract's Results lead with what worked best and why (regional control-referenced index 65/93, with hippocampal volume first 67/93, threefold lower control SD after regional averaging; the in-house cohort appears only as 'without same-scanner controls, 13 patients could not separate the methods'), Conclusions = the two novelties (z-first regional index, sequential volume-then-index rule), why they beat voxel maps (regional averaging + same-scanner controls), weak localization, and the routes to improvement (higher SNR, multi-delay acquisition, outcome-defined reference sides); Significance = report regionally against same-scanner ranges, value in MRI-negative patients pending prospective validation; abstract 250 words; the 12 of 14 calibrated calls are likewise not quoted in the abstract or highlights, nor is the symmetric-registration result (31 % to 13 %; a routine processing step).
+  **Independent formula audit (same day), all applied:** the supplement's thresholding definitions disagreed with `src/thresholding.py` and now follow the
+  code (M1/M5 use the map re-standardized within the mask; M2 clusters >= 10, not 50; M3/M4 p-values against a half-normal noise scale within Q; M6 = clusters at
+  the 85th percentile with a smoothness-based extent, not a p = 0.001 GRF test; M8 = three-component mixture, posterior > 0.5; Q = CBF of voxel and mirror
+  > 10 % of the brain median); primary-rule grades as coded (strong ratio > 3; weak >= 1.05 or extratemporal only, unilateral or >= 2x; else bilateral);
+  superscripts in tab:rules / tab:rules_external = no retained cluster pair, volumes within 5 % (<= 2 in-house, <= 7 external per cell) count as incorrect;
+  cluster volume is W_s (V = hippocampal volume), mesial set of Pipeline A is T_m (LI_M = z-mass index); polarity flip = side with negative zAI; league
+  cluster-null row = cluster call else sign of z-bar temporal (60/93; in-house 9/13, was 6/13 = another scope) and analysis-3 calibrated 13/10 = temporal
+  mean z; CV-ratio AUC CI 0.28-0.95 (`per_index_discrimination.py` now writes `auc_ci_low/high`, same stratified bootstrap as the aggregation scores; 0.24-1.00
+  was not reproducible); the "always majority" AUC is 0.50 (`multimetric_comparison.py` no longer lets it inherit the voxel rule's index; composite ranks of
+  three rows moved by one); deck slide 35: M7 permutes |zAI| across voxels (not hemisphere sign flips). Lesson: a formula column must be transcribed from the
+  code, not from the existing Methods prose, and audited against it.
+- **Manuscript reframed around what worked (2026-12-09, user goal: "change your perspective"; negatives, weaknesses and routes to improvement go in the Results):**
+  the paper now leads with the control-referenced (z-first) regional index and the sequential volume-then-index rule; the title is now "Normative regional and voxel-wise arterial spin labeling asymmetry for lateralizing the epileptogenic zone in drug-resistant focal epilepsy" (user decision; also in README and the deck title slide).
+  **Results order:** 3.1 study population; 3.2 lateralization by the control-referenced regional index (`sec:chalfont_results`); 3.3 hippocampal volume and the
+  sequential rule; 3.4 why regional, control-referenced statistics lateralize (`sec:noise`: noise budget + symmetric-registration calibration); 3.5 where the asymmetry
+  lies (`sec:perfz_results`: region atlas, lesions, region ranking); 3.6 analyses that did not lateralize (`sec:direction_results`; paragraphs: regional indices without
+  controls, voxel-wise rules, direction class, perfusion z-score, lobe-level localization); 3.7 weaknesses and routes to improvement (`sec:method_comparison` and
+  `sec:limitations` both point here; paragraphs: selection, sensitivity and specificity, reference standard and samples, tested without gain, routes to improvement).
+  There is **no separate Limitations section**; the Discussion (novelty and previous studies, topography and direction, clinical use, methodological implications) points
+  to 3.7. Introduction's last paragraph states the two contributions; Methods heading `sec:enhanced` = "Control-referenced regional estimators and structural prior (post hoc)".
+  **Float numbers changed:** Table 1 patients, **2 `tab:enhanced`, 3 `tab:pipelineA`, 4 `tab:rules`**, 5 reading (regional call row first); Fig. 1 overview,
+  **2 `fig:enhanced` (z-first), 3 `fig:sensspec`, 4 `fig:calibration`, 5 `fig:cases`** (figure files keep their old names). Abstract (250 words) and highlights as
+  recorded in the 2026-12-09 formula entry. Main text 4,893 on the scratchpad counter, 50 pages, no undefined refs. Every number in the moved text was taken from the
+  previous version (pre-reframe copy only in the session scratchpad). Honesty rules kept in the new framing: "post hoc / in-sample" stays in Methods, 3.7 and
+  Conclusions; the pre-specified rule (49/93) and the majority side (50/93) are stated; balanced accuracy accompanies every count.
+  **Overview diagram (same day, user goal):** `fig1_schematic` now has a violet box under the regional pipeline, "Control-referenced regional index (z first)":
+  z_s,i = (CBF_s,i - mu_s,i)/sigma_s,i, P = Phi(z), AI_z,i = (P_L - P_R)/(P_L + P_R), z-bar_AIz = mean over the 37 pairs of its z against controls, sign = side,
+  call beyond 95 % of controls, sequential rule with hippocampal volume first (the literal z ratio of the original proposal is not drawn: invalid, see the z-first
+  entry). Same change in: Fig. 1 caption, `figS_workflow` (v2 box + figure list), Algorithm `alg:regional` (z-first first, LI-first and sequential rule as steps),
+  deck slide 5 ("Framework: one registration, two pipelines, a z-first index"; builder `part3.py` in the session scratchpad, which also renumbers the deck's
+  manuscript Table / Fig. references), `README.md` (external table with the BBR numbers + a "Control-referenced regional index" section) and
+  `docs/pipeline/01-overview.md` (diagram + cohort line).
+  **Same formula in box B, voxel-wise (same day, user request):** box "B Voxel-wise pipeline" of `fig1_schematic` (figsize 7.2 x 5.8) now shows both orders:
+  "as run" AI(v) -> z_AI(v) and "z first (8-mm maps)" z(v) = [CBF(v) - mu(v)]/sigma(v), P(v) = Phi(z(v)), AI_z(v) = [P(v) - P(v~)]/[P(v) + P(v~)], then z against the
+  controls' AI_z. This is the existing `zphi_raw` voxel definition of `scripts/audit/ai_definitions.py` (hypoperfused z-mass at |z| >= 2, 37-pair scope): external
+  59/93 (0.63) vs 57/93 (0.61) asymmetry first, 4 gained / 2 lost, exact McNemar p = 0.69 (now written to `paired.csv` by `selection()`), 1 calibrated call (correct),
+  in-house 9 vs 8 of 13, Flow 57 vs 58 -> **at the voxel scale the order does not matter; the production pipeline (02_) keeps asymmetry-first zAI, and the diagram
+  labels the z-first voxel form as the 8-mm variant, not as what the cluster rule uses.** Carried into: Fig. 1 caption, Methods `sec:enhanced` (ii) clause, one
+  Results parenthesis ("59 with the z-first form per voxel"), Table S10 row "Z-first voxel-wise index", `sec:indexform` paragraph, Algorithm `alg:zmass` last step,
+  `figS_workflow` audit box, README and overview doc, deck slides 5 (picture + step 4), 6 (notation item 4), 8 (takeaway) and 23 (item 5). Test
+  `test_z_first_asymmetry_forms` asserts 59 / 57 / 9 and the 4-vs-2 pair. Manuscript 51 pages, 4,914 on the scratchpad counter, abstract 250.
+  **Other diagrams and slides aligned (same day):** `fig5_external_cohort` (Fig. S1; deck slide 44) box B = "Control-referenced estimators (post hoc, both cohorts)"
+  with the z-first chain, results box reads the z-first rows of `multimetric_comparison.csv`; deck slide 32 ("motivation for the control-referenced regional index"),
+  37 (Pipeline A "To improve" card points to the z-first index), 44 (picture + bullet B), 83 "Conclusions and next steps" rewritten in the new framing (Index 65/93,
+  0.70, MRI-negative 32/47; with structure 67/93; why; did not work; localization; no 55-70 % and no 12 of 14 as headline). The order of the deck's slides is unchanged.
+  **Markdown docs brought to the current numbers (same day, before the commit):** README ("Enhanced estimators (v2)" now names the z-first index as principal and
+  lists `--cross`, `ai_definitions.py`, `volume_ai_chalfont.py --stat Z_all37`), `docs/pipeline/quickstart.md` ("What to check": 65/93, 60/93, 49/93, 44/66),
+  `docs/pipeline/01-overview.md`, `docs/roadmap.md` (new "Recently delivered (2026-11-18 to 2026-12-09)" block), `scripts/chalfont/CHALFONT_PLAN.md` and
+  `symreg/PIPELINE_B_FACTS.md` (dated update blocks; the 2026-10-20 results are kept as first obtained), audit sections 5 and 7 (notes pointing to sections 15 and 19).
 - **Deck protocol slides split (2026-12-01):** old slide 7 is now 7 = "Protocol check (1/2): the four analyses" (#1-#4 only)
   and 8 = "Protocol check (2/2): one template, two starting points" (parcellation, CBF start space, step 1 ASL -> T1,
   step 2 T1 -> template, resampling; callout: both cohorts use FLIRT + FNIRT, only Chalfont's step 1 is FLIRT-only
@@ -428,7 +524,7 @@ python interactive_viewer.py --subject <ID> [--png --open | --print]   # all lay
 `scripts/v2/prep_subject_features.py --dataset inhouse|chalfont` (ROI means + 8-mm smoothed maps on a mirror-symmetric
 2.4-mm grid → `v2_features/`), then `scripts/v2/analyze_v2.py --dataset …` (regional normative LI z, smoothed voxel
 hypoperfused mass, LOO-control calibration at 5 % FP → `ez_analysis_mdt/v2/<dataset>/`). Chalfont: 61/93 by sign,
-balanced accuracy 0.65 (0.56–0.75), calibrated calls 12/13 correct; in-house 7–9/13. Audit:
+balanced accuracy 0.65 (0.56–0.75), calibrated calls 12/13 correct; in-house 7–9/13 (old ASL->T1 matrices; current numbers and the z-first index `Z_all37`, 65/93, in the 2026-12-09 entry). Audit:
 `docs/audit/METHODS_AUDIT_2026-10-20.md` (noise budget, global-offset direction artefact, tier definition).
 
 ## Helper scripts (`scripts/`)
